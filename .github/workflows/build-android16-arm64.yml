@@ -55,7 +55,7 @@ jobs:
           sha256sum Virtual-Hosts-2.3.0-android16-arm64-v8a-debug.apk > SHA256SUMS
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: virtual-hosts-android16-arm64
           path: artifacts/
