@@ -56,4 +56,11 @@
     <string name="download_alert">正在下載文件...</string>
     <string name="no_net_record">提示! 網絡文件不存在DNS記錄,請檢查</string>
     <string name="no_local_record">提示! 本地文件不存在DNS記錄,請檢查</string>
+    <string name="vpn_notification_channel">Virtual Hosts VPN</string>
+    <string name="vpn_notification_channel_description">顯示本機 Hosts 解析何時處於啟用狀態</string>
+    <string name="vpn_notification_description">本機 Hosts 解析正在執行</string>
+    <string name="boot_enabled">開機啟動：已開啟</string>
+    <string name="boot_disabled">開機啟動：已關閉</string>
+    <string name="billing_unavailable">Google Play 結算服務無法使用</string>
+    <string name="widget_toggle_description">切換 Virtual Hosts VPN</string>
 </resources>

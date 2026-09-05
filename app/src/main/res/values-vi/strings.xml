@@ -60,4 +60,11 @@
 
     <string name = "no_net_record">cảnh báo! tệp lưu trữ mạng không có bản ghi dns, vui lòng kiểm tra</string>
     <string name = "no_local_record">cảnh báo! tệp máy chủ cục bộ không có bản ghi dns, vui lòng kiểm tra</string>
+    <string name="vpn_notification_channel">VPN Virtual Hosts</string>
+    <string name="vpn_notification_channel_description">Hiển thị khi phân giải hosts cục bộ đang hoạt động</string>
+    <string name="vpn_notification_description">Phân giải hosts cục bộ đang hoạt động</string>
+    <string name="boot_enabled">Khởi động cùng hệ thống: Bật</string>
+    <string name="boot_disabled">Khởi động cùng hệ thống: Tắt</string>
+    <string name="billing_unavailable">Thanh toán Google Play không khả dụng</string>
+    <string name="widget_toggle_description">Bật hoặc tắt VPN Virtual Hosts</string>
 </resources>

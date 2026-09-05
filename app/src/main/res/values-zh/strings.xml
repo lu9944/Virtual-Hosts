@@ -56,4 +56,11 @@
 
     <string name="no_net_record">提示! 网络文件不存在DNS记录,请检查</string>
     <string name="no_local_record">提示! 本地文件不存在DNS记录,请检查</string>
+    <string name="vpn_notification_channel">Virtual Hosts VPN</string>
+    <string name="vpn_notification_channel_description">显示本地 Hosts 解析何时处于活动状态</string>
+    <string name="vpn_notification_description">本地 Hosts 解析正在运行</string>
+    <string name="boot_enabled">开机启动：已开启</string>
+    <string name="boot_disabled">开机启动：已关闭</string>
+    <string name="billing_unavailable">Google Play 结算服务不可用</string>
+    <string name="widget_toggle_description">切换 Virtual Hosts VPN</string>
 </resources>
