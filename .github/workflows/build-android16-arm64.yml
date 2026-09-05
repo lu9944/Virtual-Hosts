@@ -1,0 +1,63 @@
+name: Build Android 16 arm64 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle"
+      - "gradle.properties"
+      - ".github/workflows/build-android16-arm64.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 16 QPR2 SDK
+        run: sdkmanager "platforms;android-36.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Build and verify GitHub debug variant
+        run: ./gradlew --no-daemon :app:testGithubDebugUnitTest :app:lintGithubDebug :app:assembleGithubDebug
+
+      - name: Prepare arm64 artifact
+        shell: bash
+        run: |
+          apk_path="$(find app/build/outputs/apk/github/debug -type f -name '*arm64-v8a*.apk' -print -quit)"
+          test -n "$apk_path"
+          mkdir -p artifacts
+          cp "$apk_path" artifacts/Virtual-Hosts-2.3.0-android16-arm64-v8a-debug.apk
+          cd artifacts
+          sha256sum Virtual-Hosts-2.3.0-android16-arm64-v8a-debug.apk > SHA256SUMS
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: virtual-hosts-android16-arm64
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30

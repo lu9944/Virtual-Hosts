@@ -30,7 +30,7 @@ public class BootReceiver extends BroadcastReceiver {
 
     public static final String RECONNECT_ON_REBOOT = "RECONNECT_ON_REBOOT";
 
-    public static void setEnabled(Context context,Boolean enabled){
+    public static void setEnabled(Context context, boolean enabled){
         SharedPreferences settings =  androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
         SharedPreferences.Editor editor = settings.edit();
         editor.putBoolean(RECONNECT_ON_REBOOT, enabled);
@@ -44,10 +44,9 @@ public class BootReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (getEnabled(context)) {
-            if(!VhostsService.isRunning()) {
-                VhostsService.startVService(context,2);
-            }
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
+                && getEnabled(context) && !VhostsService.isRunning()) {
+            VhostsService.startVService(context);
         }
     }
 

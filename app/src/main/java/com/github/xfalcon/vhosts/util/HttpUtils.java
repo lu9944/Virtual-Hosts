@@ -1,90 +1,65 @@
 package com.github.xfalcon.vhosts.util;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-public class HttpUtils {
-    /**
-     * Send a get request
-     * @param url
-     * @return response
-     * @throws IOException
-     */
-    static public String get(String url) throws IOException {
-        return get(url, null);
+public final class HttpUtils {
+    private HttpUtils() {
     }
 
-    /**
-     * Send a get request
-     * @param url         Url as string
-     * @param headers     Optional map with headers
-     * @return response   Response as string
-     * @throws IOException
-     */
-    static public String get(String url,
-                             Map<String, String> headers) throws IOException {
-        return fetch("GET", url, null, headers);
+    public static String get(String url) throws IOException {
+        return fetch("GET", url, null, null);
     }
 
-    static public String fetch(String method, String url, String body,
+    public static String fetch(String method, String url, String body,
                                Map<String, String> headers) throws IOException {
-        // connection
-        URL u = new URL(url);
-        HttpURLConnection conn = (HttpURLConnection)u.openConnection();
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(10000);
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            connection.setConnectTimeout(10_000);
+            connection.setReadTimeout(15_000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod(method == null ? "GET" : method);
+            if (headers != null) {
+                for (Map.Entry<String, String> header : headers.entrySet()) {
+                    connection.setRequestProperty(header.getKey(), header.getValue());
+                }
+            }
+            if (body != null) {
+                connection.setDoOutput(true);
+                try (OutputStream output = connection.getOutputStream()) {
+                    output.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+            }
 
-        // method
-        if (method != null) {
-            conn.setRequestMethod(method);
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("HTTP " + status + " while downloading " + url);
+            }
+            try (InputStream input = connection.getInputStream()) {
+                return streamToString(input);
+            }
+        } finally {
+            connection.disconnect();
         }
+    }
 
-        // headers
-        if (headers != null) {
-            for(String key : headers.keySet()) {
-                conn.addRequestProperty(key, headers.get(key));
+    public static String streamToString(InputStream input) throws IOException {
+        StringBuilder result = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            char[] buffer = new char[4096];
+            int count;
+            while ((count = reader.read(buffer)) != -1) {
+                result.append(buffer, 0, count);
             }
         }
-
-        // body
-        if (body != null) {
-            conn.setDoOutput(true);
-            OutputStream os = conn.getOutputStream();
-            os.write(body.getBytes());
-            os.flush();
-            os.close();
-        }
-
-        // response
-        InputStream is = conn.getInputStream();
-        String response = streamToString(is);
-        is.close();
-
-        // handle redirects
-        if (conn.getResponseCode() == 301) {
-            String location = conn.getHeaderField("Location");
-            return fetch(method, location, body, headers);
-        }
-
-        return response;
-    }
-
-    /**
-     * Read an input stream into a string
-     * @param in
-     * @return
-     * @throws IOException
-     */
-    static public String streamToString(InputStream in) throws IOException {
-        StringBuffer out = new StringBuffer();
-        byte[] b = new byte[4096];
-        for (int n; (n = in.read(b)) != -1;) {
-            out.append(new String(b, 0, n));
-        }
-        return out.toString();
+        return result.toString();
     }
 }

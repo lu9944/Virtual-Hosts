@@ -22,8 +22,8 @@ package com.github.xfalcon.vhosts;
 import android.content.Context;
 
 import android.util.Log;
-import androidx.test.InstrumentationRegistry;
-import androidx.test.rule.ActivityTestRule;
+import androidx.test.core.app.ApplicationProvider;
+import androidx.test.ext.junit.rules.ActivityScenarioRule;
 import androidx.test.runner.AndroidJUnit4;
 import org.junit.Rule;
 import org.junit.Test;
@@ -53,13 +53,13 @@ import static org.junit.Assert.*;
 public class PressureTest {
 
     @Rule
-    public ActivityTestRule<VhostsActivity> mActivityRule = new ActivityTestRule<>(
+    public ActivityScenarioRule<VhostsActivity> mActivityRule = new ActivityScenarioRule<>(
             VhostsActivity.class);
 
     @Test
     public void useAppContext() throws Exception {
         // Context of the app under test.
-        Context appContext = InstrumentationRegistry.getTargetContext();
+        Context appContext = ApplicationProvider.getApplicationContext();
         assertEquals("com.github.xfalcon.vhosts", appContext.getPackageName());
         onView(withId(R.id.activity_main)).perform(click());
         Thread.sleep(1000*3);

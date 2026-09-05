@@ -1,28 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
-    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
-<!--    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>-->
-    <!-- <uses-permission android:name="android.permission.READ_PHONE_STATE" /> -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-<!--    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>-->
-<!--    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>-->
-<!--    <uses-permission android:name="android.permission.BLUETOOTH"/>-->
-<!--    <uses-permission android:name="android.permission.WRITE_SETTINGS"/>-->
-<!--    <uses-permission android:name="android.permission.MOUNT_UNMOUNT_FILESYSTEMS"/>-->
-
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
-
-
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="com.android.vending.BILLING"/>
-    <uses-permission android:name="android.permission.BIND_VPN_SERVICE" tools:ignore="ProtectedPermissions"/>
 
     <supports-screens
             android:anyDensity="true"
@@ -39,8 +24,12 @@
             android:supportsRtl="true"
             android:hardwareAccelerated="true"
             android:largeHeap="true"
+            android:enableOnBackInvokedCallback="true"
             android:theme="@style/AppTheme">
-        <activity android:name=".VhostsActivity" android:exported="true">
+        <activity
+                android:name=".VhostsActivity"
+                android:exported="true"
+                android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -50,7 +39,7 @@
         <receiver
                 android:name=".BootReceiver"
                 android:enabled="true"
-                android:exported="true">
+                android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
             </intent-filter>
@@ -66,25 +55,9 @@
                 <action android:name="android.net.VpnService"/>
             </intent-filter>
             <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_TYPE"
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="This app provides local hosts resolution by intercepting DNS traffic through a local VPN service, which is a core functionality that must run in the background." />
         </service>
-
-        <meta-data
-                android:name="BaiduMobAd_STAT_ID"
-                android:value="a7bceb64e8"/> <!-- abcd1234 -->
-        <meta-data
-                android:name="BaiduMobAd_CHANNEL"
-                android:value="${Market_CHANNEL_VALUE}"/>
-        <meta-data
-                android:name="BaiduMobAd_EXCEPTION_LOG"
-                android:value="true"/>
-        <meta-data
-                android:name="BaiduMobAd_SEND_STRATEGY"
-                android:value="APP_START"/>
-        <meta-data
-                android:name="BaiduMobAd_ONLY_WIFI"
-                android:value="false"/>
 
         <service
                 android:name=".QuickStartTileService"
@@ -97,10 +70,9 @@
             </intent-filter>
         </service>
 
-        <receiver android:name=".QuickStartWidget" android:exported="true">
+        <receiver android:name=".QuickStartWidget" android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
-                <action android:name="com.github.xfalcon.ACTION_QUICK_START_BUTTON"/>
             </intent-filter>
 
             <meta-data
@@ -113,13 +85,9 @@
         </activity>
 
         <activity android:name=".SettingsActivity"
-                  android:label="Settings"
+                  android:label="@string/action_settings"
                   android:parentActivityName=".VhostsActivity"
-                  android:exported="false">
-            <meta-data
-                    android:name="android.support.PARENT_ACTIVITY"
-                    android:value=".VhostsActivity"/>
-        </activity>
+                  android:exported="false"/>
     </application>
 
 </manifest>

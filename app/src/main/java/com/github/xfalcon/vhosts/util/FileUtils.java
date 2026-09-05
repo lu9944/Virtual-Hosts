@@ -19,14 +19,16 @@
 package com.github.xfalcon.vhosts.util;
 
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 public class FileUtils {
 
 
-    public static boolean writeFile(OutputStream o, String content) throws Exception {
-        o.write(content.getBytes());
-        o.flush();
-        o.close();
+    public static boolean writeFile(OutputStream output, String content) throws Exception {
+        try (OutputStream stream = output) {
+            stream.write(content.getBytes(StandardCharsets.UTF_8));
+            stream.flush();
+        }
         return true;
 
     }

@@ -1,58 +1,60 @@
-/*
-**Copyright (C) 2017  xfalcon
-**
-**This program is free software: you can redistribute it and/or modify
-**it under the terms of the GNU General Public License as published by
-**the Free Software Foundation, either version 3 of the License, or
-**(at your option) any later version.
-**
-**This program is distributed in the hope that it will be useful,
-**but WITHOUT ANY WARRANTY; without even the implied warranty of
-**MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-**GNU General Public License for more details.
-**
-**You should have received a copy of the GNU General Public License
-**along with this program.  If not, see <http://www.gnu.org/licenses/>.
-**
-*/
-
 package com.github.xfalcon.vhosts;
 
+import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
+import android.app.PendingIntent;
+import android.content.Intent;
 import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
+
 import com.github.xfalcon.vhosts.vservice.VhostsService;
 
 @TargetApi(Build.VERSION_CODES.N)
 public class QuickStartTileService extends TileService {
-
     @Override
     public void onClick() {
-        Tile tile = getQsTile();
-        if (tile==null)return;
-        int state = tile.getState();
-        if (state == Tile.STATE_ACTIVE) {
-            tile.setState(Tile.STATE_INACTIVE);
-            VhostsService.stopVService(this.getApplicationContext());
-       } else if(state == Tile.STATE_INACTIVE){
-            tile.setState(Tile.STATE_ACTIVE);
-            VhostsService.startVService(this.getApplicationContext(),1);
-        }else{
-            tile.setState(Tile.STATE_UNAVAILABLE);
+        if (VhostsService.isRunning()) {
+            VhostsService.stopVService(this);
+            updateTile(Tile.STATE_INACTIVE);
+            return;
         }
-        tile.updateTile();
-    }
-    @Override
-    public void onStartListening () {
-        Tile tile = getQsTile();
-        if (tile==null)return;
-        if(VhostsService.isRunning()){
-            tile.setState(Tile.STATE_ACTIVE);
-        }else{
-            tile.setState(Tile.STATE_INACTIVE);
+        if (VhostsService.startVService(this)) {
+            updateTile(Tile.STATE_ACTIVE);
+        } else {
+            openPermissionActivity();
+            updateTile(Tile.STATE_INACTIVE);
         }
-        tile.updateTile();
     }
 
+    @Override
+    public void onStartListening() {
+        updateTile(VhostsService.isRunning() ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+    }
+
+    private void updateTile(int state) {
+        Tile tile = getQsTile();
+        if (tile != null) {
+            tile.setState(state);
+            tile.updateTile();
+        }
+    }
+
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private void openPermissionActivity() {
+        Intent intent = new Intent(this, VhostsActivity.class)
+                .putExtra(VhostsActivity.EXTRA_START_VPN, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            PendingIntent pendingIntent = PendingIntent.getActivity(
+                    this,
+                    1,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            startActivityAndCollapse(pendingIntent);
+        } else {
+            startActivityAndCollapse(intent);
+        }
+    }
 }

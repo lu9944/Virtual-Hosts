@@ -27,11 +27,11 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
+import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.widget.Toast;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
-import com.github.xfalcon.vhosts.NetworkReceiver;
+import androidx.core.content.ContextCompat;
 import com.github.xfalcon.vhosts.R;
 import com.github.xfalcon.vhosts.SettingsFragment;
 import com.github.xfalcon.vhosts.VhostsActivity;
@@ -50,22 +50,24 @@ import java.util.concurrent.locks.ReentrantLock;
 
 public class VhostsService extends VpnService {
     private static final String TAG = VhostsService.class.getSimpleName();
+    private static final String NOTIFICATION_CHANNEL_ID = "vhosts_vpn_v2";
+    private static final int NOTIFICATION_ID = 1;
     private static final String VPN_ADDRESS = "192.0.2.111";
     private static final String VPN_ADDRESS6 = "fe80:49b1:7e4f:def2:e91f:95bf:fbb6:1111";
-    private static final String VPN_ROUTE = "0.0.0.0"; // Intercept everything
-    private static final String VPN_ROUTE6 = "::"; // Intercept everything
-    private static String VPN_DNS4 = "8.8.8.8";
-    private static String VPN_DNS6 = "2001:4860:4860::8888";
+    private static final String VPN_DNS6 = "2001:4860:4860::8888";
 
     public static final String BROADCAST_VPN_STATE = VhostsService.class.getName() + ".VPN_STATE";
+    public static final String EXTRA_RUNNING = VhostsService.class.getName() + ".RUNNING";
     public static final String ACTION_CONNECT = VhostsService.class.getName() + ".START";
     public static final String ACTION_DISCONNECT = VhostsService.class.getName() + ".STOP";
 
-    private static boolean isRunning = false;
-    private static Thread threadHandleHosts = null;
+    private static volatile boolean isRunning = false;
+    private static volatile boolean isStarting = false;
+    private final Object lifecycleLock = new Object();
+    private volatile boolean shutdownRequested;
     private ParcelFileDescriptor vpnInterface = null;
-
-    private PendingIntent pendingIntent;
+    private Thread startThread;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private ConcurrentLinkedQueue<Packet> deviceToNetworkUDPQueue;
     private ConcurrentLinkedQueue<Packet> deviceToNetworkTCPQueue;
@@ -76,94 +78,120 @@ public class VhostsService extends VpnService {
     private Selector tcpSelector;
     private ReentrantLock udpSelectorLock;
     private ReentrantLock tcpSelectorLock;
-    private NetworkReceiver netStateReceiver;
-    private static boolean isOAndBoot = false;
-
 
     @Override
     public void onCreate() {
-//        registerNetReceiver();
         super.onCreate();
-        if (isOAndBoot) {
-            //android 8.0 boot
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel("vhosts_channel_id", "System", NotificationManager.IMPORTANCE_NONE);
-                NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                manager.createNotificationChannel(channel);
-                Notification notification = new Notification.Builder(this, "vhosts_channel_id")
-                        .setSmallIcon(R.mipmap.ic_launcher)
-                        .setContentTitle("Virtual Hosts Running")
-                        .build();
-                startForeground(1, notification);
-            }
-            isOAndBoot = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                    NOTIFICATION_CHANNEL_ID,
+                    getString(R.string.vpn_notification_channel),
+                    NotificationManager.IMPORTANCE_LOW
+            );
+            channel.setDescription(getString(R.string.vpn_notification_channel_description));
+            getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
-        setupHostFile();
-        setupVPN();
-        if (vpnInterface == null) {
-            LogUtils.d(TAG, "unknow error");
-            stopVService();
-            return;
-        }
-        isRunning = true;
+    }
+
+    private Notification buildNotification() {
+        Intent activityIntent = new Intent(this, VhostsActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                this,
+                0,
+                activityIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+                : new Notification.Builder(this);
+        return builder
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentTitle(getString(R.string.runing_notice))
+                .setContentText(getString(R.string.vpn_notification_description))
+                .setContentIntent(contentIntent)
+                .setCategory(Notification.CATEGORY_SERVICE)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build();
+    }
+
+    private void startVpn() {
         try {
-            udpSelector = Selector.open();
-            tcpSelector = Selector.open();
-            deviceToNetworkUDPQueue = new ConcurrentLinkedQueue<>();
-            deviceToNetworkTCPQueue = new ConcurrentLinkedQueue<>();
-            networkToDeviceQueue = new ConcurrentLinkedQueue<>();
-            udpSelectorLock = new ReentrantLock();
-            tcpSelectorLock = new ReentrantLock();
-            executorService = Executors.newFixedThreadPool(5);
-            executorService.submit(new UDPInput(networkToDeviceQueue, udpSelector, udpSelectorLock));
-            executorService.submit(new UDPOutput(deviceToNetworkUDPQueue, networkToDeviceQueue, udpSelector, udpSelectorLock, this));
-            executorService.submit(new TCPInput(networkToDeviceQueue, tcpSelector, tcpSelectorLock));
-            executorService.submit(new TCPOutput(deviceToNetworkTCPQueue, networkToDeviceQueue, tcpSelector, tcpSelectorLock, this));
-            executorService.submit(new VPNRunnable(vpnInterface.getFileDescriptor(),
-                    deviceToNetworkUDPQueue, deviceToNetworkTCPQueue, networkToDeviceQueue));
-            LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(BROADCAST_VPN_STATE).putExtra("running", true));
+            if (!setupHostFile()) {
+                stopSelf();
+                return;
+            }
+            if (shutdownRequested || Thread.currentThread().isInterrupted()) {
+                return;
+            }
+            setupVPN();
+            if (vpnInterface == null) {
+                LogUtils.e(TAG, "Unable to establish VPN interface");
+                stopSelf();
+                return;
+            }
+            synchronized (lifecycleLock) {
+                if (shutdownRequested) {
+                    cleanup();
+                    return;
+                }
+                udpSelector = Selector.open();
+                tcpSelector = Selector.open();
+                deviceToNetworkUDPQueue = new ConcurrentLinkedQueue<>();
+                deviceToNetworkTCPQueue = new ConcurrentLinkedQueue<>();
+                networkToDeviceQueue = new ConcurrentLinkedQueue<>();
+                udpSelectorLock = new ReentrantLock();
+                tcpSelectorLock = new ReentrantLock();
+                executorService = Executors.newFixedThreadPool(5);
+                executorService.submit(new UDPInput(networkToDeviceQueue, udpSelector, udpSelectorLock));
+                executorService.submit(new UDPOutput(deviceToNetworkUDPQueue, networkToDeviceQueue, udpSelector, udpSelectorLock, this));
+                executorService.submit(new TCPInput(networkToDeviceQueue, tcpSelector, tcpSelectorLock));
+                executorService.submit(new TCPOutput(deviceToNetworkTCPQueue, networkToDeviceQueue, tcpSelector, tcpSelectorLock, this));
+                executorService.submit(new VPNRunnable(vpnInterface.getFileDescriptor(),
+                        deviceToNetworkUDPQueue, deviceToNetworkTCPQueue, networkToDeviceQueue));
+                isRunning = true;
+            }
+            sendVpnState(true);
             LogUtils.i(TAG, "Started");
         } catch (Exception e) {
-            // TODO: Here and elsewhere, we should explicitly notify the user of any errors
-            // and suggest that they stop the service, since we can't do it ourselves
             LogUtils.e(TAG, "Error starting service", e);
-            stopVService();
+            stopSelf();
+        } finally {
+            isStarting = false;
+            startThread = null;
         }
     }
 
 
-    private void setupHostFile() {
+    private boolean setupHostFile() {
         SharedPreferences settings = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
-        final boolean is_net = settings.getBoolean(SettingsFragment.IS_NET, false);
-        String uri_path = settings.getString(SettingsFragment.HOSTS_URI, null);
+        boolean isNet = settings.getBoolean(SettingsFragment.IS_NET, false);
+        String uriPath = settings.getString(SettingsFragment.HOSTS_URI, null);
         try {
-            final InputStream inputStream;
-            if (is_net)
+            InputStream inputStream;
+            if (isNet) {
                 inputStream = openFileInput(SettingsFragment.NET_HOST_FILE);
-            else
-                inputStream = getContentResolver().openInputStream(Uri.parse(uri_path));
-            new Thread() {
-                public void run() {
-                    if (DnsChange.handle_hosts(inputStream) == 0) {
-                        Looper.prepare();
-                        if(is_net){
-                            Toast.makeText(getApplicationContext(), R.string.no_net_record, Toast.LENGTH_LONG).show();
-                        }else{
-                            Toast.makeText(getApplicationContext(), R.string.no_local_record, Toast.LENGTH_LONG).show();
-                        }
-                        Looper.loop();
-                    }
-                }
-            }.start();
-
-        } catch (Exception e) {
-            if(is_net){
-                Toast.makeText(getApplicationContext(), R.string.no_net_record, Toast.LENGTH_LONG).show();
-            }else{
-                Toast.makeText(getApplicationContext(), R.string.no_local_record, Toast.LENGTH_LONG).show();
+            } else if (uriPath != null) {
+                inputStream = getContentResolver().openInputStream(Uri.parse(uriPath));
+            } else {
+                inputStream = null;
             }
+            int count = inputStream == null ? 0 : DnsChange.handle_hosts(inputStream);
+            if (count == 0) {
+                showToast(isNet ? R.string.no_net_record : R.string.no_local_record);
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            showToast(isNet ? R.string.no_net_record : R.string.no_local_record);
             LogUtils.e(TAG, "error setup host file service", e);
+            return false;
         }
+    }
+
+    private void showToast(int messageRes) {
+        mainHandler.post(() -> Toast.makeText(getApplicationContext(), messageRes, Toast.LENGTH_LONG).show());
     }
 
     private void setupVPN() {
@@ -174,66 +202,61 @@ public class VhostsService extends VpnService {
 
 
             SharedPreferences settings = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
-            String VPN_DNS4_DEFAULT = getString(R.string.dns_server);
-            boolean is_cus_dns = settings.getBoolean(SettingsFragment.IS_CUS_DNS, false);
-            String VPN_DNS4 = VPN_DNS4_DEFAULT;
-            if (is_cus_dns) {
-                VPN_DNS4 = settings.getString(SettingsFragment.IPV4_DNS, VPN_DNS4_DEFAULT);
+            String defaultDns4 = getString(R.string.dns_server);
+            boolean isCustomDns = settings.getBoolean(SettingsFragment.IS_CUS_DNS, false);
+            String vpnDns4 = defaultDns4;
+            if (isCustomDns) {
+                vpnDns4 = settings.getString(SettingsFragment.IPV4_DNS, defaultDns4);
                 try {
-                    Address.getByAddress(VPN_DNS4);
+                    Address.getByAddress(vpnDns4);
                 } catch (Exception e) {
-                    VPN_DNS4 = VPN_DNS4_DEFAULT;
+                    vpnDns4 = defaultDns4;
                     LogUtils.e(TAG, e.getMessage(), e);
                 }
             }
 
-            LogUtils.d(TAG, "use dns:" + VPN_DNS4);
-            builder.addRoute(VPN_DNS4, 32);
+            LogUtils.d(TAG, "use dns:" + vpnDns4);
+            builder.addRoute(vpnDns4, 32);
             builder.addRoute(VPN_DNS6, 128);
-//            builder.addRoute(VPN_ROUTE,0);
-//            builder.addRoute(VPN_ROUTE6,0);
-            builder.addDnsServer(VPN_DNS4);
+            builder.addDnsServer(vpnDns4);
             builder.addDnsServer(VPN_DNS6);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                String[] whiteList = {"com.android.vending", "com.google.android.apps.docs", "com.google.android.apps.photos", "com.google.android.gm", "com.google.android.apps.translate"};
-                for (String white : whiteList) {
-                    try {
-                        builder.addDisallowedApplication(white);
-                    } catch (PackageManager.NameNotFoundException e) {
-                        LogUtils.e(TAG, e.getMessage(), e);
-                    }
-
+            String[] disallowedApplications = {"com.android.vending", "com.google.android.apps.docs", "com.google.android.apps.photos", "com.google.android.gm", "com.google.android.apps.translate"};
+            for (String packageName : disallowedApplications) {
+                try {
+                    builder.addDisallowedApplication(packageName);
+                } catch (PackageManager.NameNotFoundException e) {
+                    LogUtils.d(TAG, "Disallowed package is not installed: " + packageName);
                 }
             }
-            vpnInterface = builder.setSession(getString(R.string.app_name)).setConfigureIntent(pendingIntent).establish();
+            PendingIntent configureIntent = PendingIntent.getActivity(
+                    this,
+                    0,
+                    new Intent(this, VhostsActivity.class),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            vpnInterface = builder
+                    .setSession(getString(R.string.app_name))
+                    .setConfigureIntent(configureIntent)
+                    .establish();
         }
-    }
-
-    private void registerNetReceiver() {
-        //wifi 4G state
-//        IntentFilter filter = new IntentFilter();
-//        filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
-//        filter.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
-//        filter.addAction(ConnectivityManager.CONNECTIVITY_ACTION);
-//        netStateReceiver = new NetworkReceiver();
-//        registerReceiver(netStateReceiver, filter);
-
-    }
-
-    private void unregisterNetReceiver() {
-//        if (netStateReceiver != null) {
-//            unregisterReceiver(netStateReceiver);
-//            netStateReceiver = null;
-//        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null) {
-            if (ACTION_DISCONNECT.equals(intent.getAction())) {
-                stopVService();
-                return START_NOT_STICKY;
+        if (intent != null && ACTION_DISCONNECT.equals(intent.getAction())) {
+            shutdown();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        startForeground(NOTIFICATION_ID, buildNotification());
+        if (!isRunning && !isStarting) {
+            synchronized (lifecycleLock) {
+                shutdownRequested = false;
+                isStarting = true;
             }
+            startThread = new Thread(this::startVpn, "VhostsService-start");
+            startThread.start();
         }
         return START_STICKY;
     }
@@ -243,49 +266,72 @@ public class VhostsService extends VpnService {
         return isRunning;
     }
 
-    public static void startVService(Context context, int method) {
-        Intent intent = VhostsService.prepare(context);
-        if (intent != null) {
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
-            LogUtils.e(TAG, "Run Fail On Boot");
+    public static boolean startVService(Context context) {
+        if (VhostsService.prepare(context) != null) {
+            LogUtils.w(TAG, "VPN permission has not been granted");
+            return false;
         }
         try {
-            if (method == 2 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                isOAndBoot = true;
-                context.startForegroundService(new Intent(context, VhostsService.class).setAction(ACTION_CONNECT));
-            } else {
-                isOAndBoot = false;
-                context.startService(new Intent(context, VhostsService.class).setAction(ACTION_CONNECT));
-            }
+            ContextCompat.startForegroundService(
+                    context,
+                    new Intent(context, VhostsService.class).setAction(ACTION_CONNECT)
+            );
+            return true;
         } catch (RuntimeException e) {
             LogUtils.e(TAG, "Not allowed to start service Intent", e);
+            return false;
         }
     }
 
     public static void stopVService(Context context) {
-        context.startService(new Intent(context, VhostsService.class).setAction(VhostsService.ACTION_DISCONNECT));
+        context.stopService(new Intent(context, VhostsService.class));
     }
 
-    private void stopVService() {
-        if (threadHandleHosts != null) threadHandleHosts.interrupt();
-//        unregisterNetReceiver();
-        if (executorService != null) executorService.shutdownNow();
-        isRunning = false;
-        cleanup();
-        stopSelf();
+    private void shutdown() {
+        boolean wasActive;
+        synchronized (lifecycleLock) {
+            shutdownRequested = true;
+            Thread thread = startThread;
+            if (thread != null) {
+                thread.interrupt();
+            }
+            if (executorService != null) {
+                executorService.shutdownNow();
+                executorService = null;
+            }
+            wasActive = isRunning || isStarting;
+            isRunning = false;
+            isStarting = false;
+            cleanup();
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } else {
+            //noinspection deprecation
+            stopForeground(true);
+        }
+        if (wasActive) {
+            sendVpnState(false);
+        }
         LogUtils.d(TAG, "Stopping");
+    }
+
+    private void sendVpnState(boolean running) {
+        Intent stateIntent = new Intent(BROADCAST_VPN_STATE)
+                .setPackage(getPackageName())
+                .putExtra(EXTRA_RUNNING, running);
+        sendBroadcast(stateIntent);
     }
 
     @Override
     public void onRevoke() {
-        stopVService();
+        stopSelf();
         super.onRevoke();
     }
 
     @Override
     public void onDestroy() {
-        stopVService();
+        shutdown();
         super.onDestroy();
     }
 
@@ -297,11 +343,17 @@ public class VhostsService extends VpnService {
         networkToDeviceQueue = null;
         ByteBufferPool.clear();
         closeResources(udpSelector, tcpSelector, vpnInterface);
+        udpSelector = null;
+        tcpSelector = null;
+        vpnInterface = null;
     }
 
     // TODO: Move this to a "utils" class for reuse
     private static void closeResources(Closeable... resources) {
         for (Closeable resource : resources) {
+            if (resource == null) {
+                continue;
+            }
             try {
                 resource.close();
             } catch (Exception e) {

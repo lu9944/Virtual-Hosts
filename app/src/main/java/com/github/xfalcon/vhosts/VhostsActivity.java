@@ -1,55 +1,67 @@
-/*
- **Copyright (C) 2017  xfalcon
- **
- **This program is free software: you can redistribute it and/or modify
- **it under the terms of the GNU General Public License as published by
- **the Free Software Foundation, either version 3 of the License, or
- **(at your option) any later version.
- **
- **This program is distributed in the hope that it will be useful,
- **but WITHOUT ANY WARRANTY; without even the implied warranty of
- **MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- **GNU General Public License for more details.
- **
- **You should have received a copy of the GNU General Public License
- **along with this program.  If not, see <http://www.gnu.org/licenses/>.
- **
- */
-
 package com.github.xfalcon.vhosts;
 
-import android.content.*;
+import android.Manifest;
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.net.VpnService;
+import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.Button;
 import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
-import com.github.clans.fab.FloatingActionButton;
+import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.content.ContextCompat;
+import androidx.preference.PreferenceManager;
+
 import com.github.xfalcon.vhosts.util.LogUtils;
+import com.github.xfalcon.vhosts.util.UiUtils;
 import com.github.xfalcon.vhosts.vservice.VhostsService;
 import com.google.firebase.analytics.FirebaseAnalytics;
-import com.suke.widget.SwitchButton;
 
-import java.lang.reflect.Field;
+import java.io.InputStream;
 
 public class VhostsActivity extends AppCompatActivity {
-
+    public static final String EXTRA_START_VPN = "com.github.xfalcon.vhosts.extra.START_VPN";
+    public static final String EXTRA_TOGGLE_VPN = "com.github.xfalcon.vhosts.extra.TOGGLE_VPN";
     private static final String TAG = VhostsActivity.class.getSimpleName();
 
-    private FirebaseAnalytics mFirebaseAnalytics;
+    private SwitchCompat vpnButton;
+    private Button selectHosts;
+    private Button bootButton;
+    private boolean updatingUi;
+    private boolean receiverRegistered;
 
+    private final ActivityResultLauncher<String[]> openDocumentLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), this::setUriByPrefs
+    );
+    private final ActivityResultLauncher<Intent> vpnPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == Activity.RESULT_OK) {
+                    requestNotificationPermissionAndStart();
+                } else {
+                    updateVpnUi(false);
+                }
+            }
+    );
+    private final ActivityResultLauncher<String> notificationPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> startVpnService()
+    );
 
-    private boolean waitingForVPNStart;
-
-    private BroadcastReceiver vpnStateReceiver = new BroadcastReceiver() {
+    private final BroadcastReceiver vpnStateReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (VhostsService.BROADCAST_VPN_STATE.equals(intent.getAction())) {
-                if (intent.getBooleanExtra("running", false))
-                    waitingForVPNStart = false;
+                updateVpnUi(intent.getBooleanExtra(VhostsService.EXTRA_RUNNING, false));
             }
         }
     };
@@ -57,251 +69,222 @@ public class VhostsActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        launch();
-
-//        StatService.autoTrace(this, true, false);
-        mFirebaseAnalytics = FirebaseAnalytics.getInstance(this);
-
         setContentView(R.layout.activity_vhosts);
+        UiUtils.applySystemBarInsets(this, findViewById(R.id.activity_main));
         LogUtils.context = getApplicationContext();
-        final SwitchButton vpnButton = findViewById(R.id.button_start_vpn);
+        FirebaseAnalytics.getInstance(this);
 
-        final Button selectHosts = findViewById(R.id.button_select_hosts);
-        final FloatingActionButton fab_setting = findViewById(R.id.fab_setting);
-        final FloatingActionButton fab_boot = findViewById(R.id.fab_boot);
-        final FloatingActionButton fab_donation = findViewById(R.id.fab_donation);
+        vpnButton = findViewById(R.id.button_start_vpn);
+        selectHosts = findViewById(R.id.button_select_hosts);
+        bootButton = findViewById(R.id.fab_boot);
 
-        if (checkHostUri() == -1) {
-            selectHosts.setText(getString(R.string.select_hosts));
+        if (checkHostUri() < 0) {
+            selectHosts.setText(R.string.select_hosts);
         }
-        if (BootReceiver.getEnabled(this)) {
-            fab_boot.setColorNormalResId(R.color.startup_on);
-        }
-        vpnButton.setOnCheckedChangeListener(new SwitchButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(SwitchButton view, boolean isChecked) {
-                if (isChecked) {
-                    if (checkHostUri() == -1) {
-                        showDialog();
-                    } else {
-                        startVPN();
-                    }
+        updateBootButton();
+        updateVpnUi(VhostsService.isRunning());
+
+        vpnButton.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingUi) {
+                return;
+            }
+            if (checked) {
+                if (checkHostUri() < 0) {
+                    showHostsRequiredDialog();
                 } else {
-                    shutdownVPN();
+                    startVpn();
                 }
+            } else {
+                shutdownVpn();
             }
         });
-        fab_setting.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(getApplicationContext(), SettingsActivity.class));
-            }
+        selectHosts.setOnClickListener(view -> selectFile());
+        selectHosts.setOnLongClickListener(view -> {
+            startActivity(new Intent(this, SettingsActivity.class));
+            return true;
         });
-        fab_boot.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (BootReceiver.getEnabled(v.getContext())) {
-                    BootReceiver.setEnabled(v.getContext(), false);
-                    fab_boot.setColorNormalResId(R.color.startup_off);
-                } else {
-                    BootReceiver.setEnabled(v.getContext(), true);
-                    fab_boot.setColorNormalResId(R.color.startup_on);
-                }
-            }
+        findViewById(R.id.fab_setting).setOnClickListener(
+                view -> startActivity(new Intent(this, SettingsActivity.class))
+        );
+        bootButton.setOnClickListener(view -> {
+            BootReceiver.setEnabled(this, !BootReceiver.getEnabled(this));
+            updateBootButton();
         });
-        selectHosts.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                selectFile();
-            }
-        });
-        selectHosts.setOnLongClickListener(new View.OnLongClickListener() {
-            @Override
-            public boolean onLongClick(View view) {
-                  startActivity(new Intent(getApplicationContext(), SettingsActivity.class));
-                return false;
-            }
-        });
-        fab_donation.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(getApplicationContext(), DonationActivity.class));
-            }
-        });
+        findViewById(R.id.fab_donation).setOnClickListener(
+                view -> startActivity(new Intent(this, DonationActivity.class))
+        );
 
-        LocalBroadcastManager.getInstance(this).registerReceiver(vpnStateReceiver,
-                new IntentFilter(VhostsService.BROADCAST_VPN_STATE));
-    }
-
-    private void launch() {
-        Uri uri = getIntent().getData();
-        if (uri == null) return;
-        String data_str = uri.toString();
-        if ("on".equals(data_str)) {
-            if (!VhostsService.isRunning())
-                VhostsService.startVService(this,1);
-            finish();
-        } else if ("off".equals(data_str)) {
-            VhostsService.stopVService(this);
-            finish();
-        }
-    }
-
-    private void selectFile() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.setType("*/*");
-        try {
-            String SHOW_ADVANCED;
-            try {
-                Field f = android.provider.DocumentsContract.class.getField("EXTRA_SHOW_ADVANCED");
-                SHOW_ADVANCED = f.get(f.getName()).toString();
-            }catch (NoSuchFieldException e){
-                LogUtils.e(TAG,e.getMessage(),e);
-                SHOW_ADVANCED = "android.content.extra.SHOW_ADVANCED";
-            }
-            intent.putExtra(SHOW_ADVANCED, true);
-        } catch (Throwable e) {
-            LogUtils.e(TAG, "SET EXTRA_SHOW_ADVANCED", e);
-        }
-
-        try {
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            startActivityForResult(intent, SettingsFragment.SELECT_FILE_CODE);
-        } catch (Exception e) {
-            Toast.makeText(this, R.string.file_select_error, Toast.LENGTH_LONG).show();
-            LogUtils.e(TAG, "START SELECT_FILE_ACTIVE FAIL",e);
-            SharedPreferences settings = getSharedPreferences(SettingsFragment.PREFS_NAME, Context.MODE_PRIVATE);
-            SharedPreferences.Editor editor = settings.edit();
-            editor.putBoolean(SettingsFragment.IS_NET, true);
-            editor.apply();
-            startActivity(new Intent(getApplicationContext(), SettingsActivity.class));
-        }
-
-    }
-
-    private void startVPN() {
-        waitingForVPNStart = false;
-        Intent vpnIntent = VhostsService.prepare(this);
-        if (vpnIntent != null)
-            startActivityForResult(vpnIntent, SettingsFragment.VPN_REQUEST_CODE);
-        else
-            onActivityResult(SettingsFragment.VPN_REQUEST_CODE, RESULT_OK, null);
-    }
-
-    private int checkHostUri() {
-        SharedPreferences settings =  androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
-        if (settings.getBoolean(SettingsFragment.IS_NET, false)) {
-            try {
-                openFileInput(SettingsFragment.NET_HOST_FILE).close();
-                return 2;
-            } catch (Exception e) {
-                LogUtils.e(TAG, "NET HOSTS FILE NOT FOUND", e);
-                return -2;
-            }
-        } else {
-            try {
-                getContentResolver().openInputStream(Uri.parse(settings.getString(SettingsFragment.HOSTS_URI, null))).close();
-                return 1;
-            } catch (Exception e) {
-                LogUtils.e(TAG, "HOSTS FILE NOT FOUND", e);
-                return -1;
-            }
-        }
-    }
-
-    private void setUriByPREFS(Intent intent) {
-        SharedPreferences settings =  androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
-        SharedPreferences.Editor editor = settings.edit();
-        Uri uri = intent.getData();
-        try {
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            editor.putString(SettingsFragment.HOSTS_URI, uri.toString());
-            editor.apply();
-            switch (checkHostUri()){
-                case 1:{
-                    setButton(true);
-                    setButton(false);
-                    break;
-                }case -1:{
-                    Toast.makeText(this, R.string.permission_error, Toast.LENGTH_LONG).show();
-                    break;
-                }case 2:{
-                    break;
-                }case -2:{
-                    break;
-                }
-            }
-
-
-        } catch (Exception e) {
-            LogUtils.e(TAG, "permission error", e);
-        }
-
-    }
-
-    private void shutdownVPN() {
-        if (VhostsService.isRunning())
-            startService(new Intent(this, VhostsService.class).setAction(VhostsService.ACTION_DISCONNECT));
-        setButton(true);
+        handleLaunchIntent(getIntent());
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == SettingsFragment.VPN_REQUEST_CODE && resultCode == RESULT_OK) {
-            waitingForVPNStart = true;
-            startService(new Intent(this, VhostsService.class).setAction(VhostsService.ACTION_CONNECT));
-            setButton(false);
-        } else if (requestCode == SettingsFragment.SELECT_FILE_CODE && resultCode == RESULT_OK) {
-            setUriByPREFS(data);
-        }
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleLaunchIntent(intent);
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        setButton(!waitingForVPNStart && !VhostsService.isRunning());
+    protected void onStart() {
+        super.onStart();
+        if (!receiverRegistered) {
+            ContextCompat.registerReceiver(
+                    this,
+                    vpnStateReceiver,
+                    new IntentFilter(VhostsService.BROADCAST_VPN_STATE),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+            );
+            receiverRegistered = true;
+        }
+        updateVpnUi(VhostsService.isRunning());
     }
 
     @Override
     protected void onStop() {
+        if (receiverRegistered) {
+            unregisterReceiver(vpnStateReceiver);
+            receiverRegistered = false;
+        }
         super.onStop();
     }
 
-    private void setButton(boolean enable) {
-        final SwitchButton vpnButton = (SwitchButton) findViewById(R.id.button_start_vpn);
-        final Button selectHosts = (Button) findViewById(R.id.button_select_hosts);
-        if (enable) {
-            vpnButton.setChecked(false);
-            selectHosts.setAlpha(1.0f);
-            selectHosts.setClickable(true);
-        } else {
-            vpnButton.setChecked(true);
-            selectHosts.setAlpha(.5f);
-            selectHosts.setClickable(false);
+    private void handleLaunchIntent(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        boolean start = intent.getBooleanExtra(EXTRA_START_VPN, false);
+        boolean toggle = intent.getBooleanExtra(EXTRA_TOGGLE_VPN, false);
+        intent.removeExtra(EXTRA_START_VPN);
+        intent.removeExtra(EXTRA_TOGGLE_VPN);
+        Uri uri = intent.getData();
+        if (uri != null) {
+            start |= "on".equals(uri.toString());
+            if ("off".equals(uri.toString())) {
+                shutdownVpn();
+                return;
+            }
+        }
+        if (toggle && VhostsService.isRunning()) {
+            shutdownVpn();
+        } else if (start || toggle) {
+            if (checkHostUri() < 0) {
+                showHostsRequiredDialog();
+            } else {
+                startVpn();
+            }
         }
     }
 
-    private void showDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setCancelable(false);
-        builder.setTitle(R.string.dialog_title);
-        builder.setMessage(R.string.dialog_message);
-        builder.setPositiveButton(R.string.dialog_confirm, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialogInterface, int i) {
-                selectFile();
-            }
-        });
-
-        builder.setNegativeButton(R.string.dialog_cancel, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialogInterface, int i) {
-                setButton(true);
-            }
-        });
-        builder.show();
+    private void selectFile() {
+        try {
+            openDocumentLauncher.launch(new String[]{"text/*", "application/octet-stream", "*/*"});
+        } catch (RuntimeException e) {
+            Toast.makeText(this, R.string.file_select_error, Toast.LENGTH_LONG).show();
+            LogUtils.e(TAG, "Unable to open the system document picker", e);
+            PreferenceManager.getDefaultSharedPreferences(this)
+                    .edit().putBoolean(SettingsFragment.IS_NET, true).apply();
+            startActivity(new Intent(this, SettingsActivity.class));
+        }
     }
 
+    private void startVpn() {
+        Intent permissionIntent = VpnService.prepare(this);
+        if (permissionIntent != null) {
+            vpnPermissionLauncher.launch(permissionIntent);
+        } else {
+            requestNotificationPermissionAndStart();
+        }
+    }
+
+    private void requestNotificationPermissionAndStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
+        } else {
+            startVpnService();
+        }
+    }
+
+    private void startVpnService() {
+        boolean started = VhostsService.startVService(this);
+        updateVpnUi(started || VhostsService.isRunning());
+    }
+
+    private void shutdownVpn() {
+        VhostsService.stopVService(this);
+        updateVpnUi(false);
+    }
+
+    private int checkHostUri() {
+        SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(this);
+        if (settings.getBoolean(SettingsFragment.IS_NET, false)) {
+            try (InputStream ignored = openFileInput(SettingsFragment.NET_HOST_FILE)) {
+                return 2;
+            } catch (Exception e) {
+                LogUtils.e(TAG, "Network hosts file not found", e);
+                return -2;
+            }
+        }
+        String uriValue = settings.getString(SettingsFragment.HOSTS_URI, null);
+        if (uriValue == null) {
+            return -1;
+        }
+        try (InputStream ignored = getContentResolver().openInputStream(Uri.parse(uriValue))) {
+            return ignored == null ? -1 : 1;
+        } catch (Exception e) {
+            LogUtils.e(TAG, "Local hosts file not found", e);
+            return -1;
+        }
+    }
+
+    private void setUriByPrefs(Uri uri) {
+        if (uri == null) {
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            PreferenceManager.getDefaultSharedPreferences(this).edit()
+                    .putString(SettingsFragment.HOSTS_URI, uri.toString())
+                    .putBoolean(SettingsFragment.IS_NET, false)
+                    .apply();
+            if (checkHostUri() == 1) {
+                selectHosts.setText(R.string.re_select_hosts);
+                updateVpnUi(false);
+            } else {
+                Toast.makeText(this, R.string.permission_error, Toast.LENGTH_LONG).show();
+            }
+        } catch (SecurityException e) {
+            Toast.makeText(this, R.string.permission_error, Toast.LENGTH_LONG).show();
+            LogUtils.e(TAG, "Unable to persist document permission", e);
+        }
+    }
+
+    private void updateVpnUi(boolean running) {
+        if (vpnButton == null) {
+            return;
+        }
+        updatingUi = true;
+        vpnButton.setChecked(running);
+        vpnButton.setText(running ? R.string.stop_vpn : R.string.start_vpn);
+        selectHosts.setEnabled(!running);
+        selectHosts.setAlpha(running ? 0.5f : 1.0f);
+        updatingUi = false;
+        QuickStartWidget.updateAll(this);
+    }
+
+    private void updateBootButton() {
+        bootButton.setText(BootReceiver.getEnabled(this) ? R.string.boot_enabled : R.string.boot_disabled);
+    }
+
+    private void showHostsRequiredDialog() {
+        updateVpnUi(false);
+        new AlertDialog.Builder(this)
+                .setCancelable(false)
+                .setTitle(R.string.dialog_title)
+                .setMessage(R.string.dialog_message)
+                .setPositiveButton(R.string.dialog_confirm, (dialog, which) -> selectFile())
+                .setNegativeButton(R.string.dialog_cancel, null)
+                .show();
+    }
 }

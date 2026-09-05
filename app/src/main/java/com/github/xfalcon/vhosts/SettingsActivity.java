@@ -22,6 +22,7 @@ import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
 import android.os.Bundle;
 import androidx.core.app.NavUtils;
+import com.github.xfalcon.vhosts.util.UiUtils;
 
 public class SettingsActivity extends AppCompatActivity{
 
@@ -32,6 +33,7 @@ public class SettingsActivity extends AppCompatActivity{
         setTheme(R.style.AppPreferenceTheme);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        UiUtils.applySystemBarInsets(this, findViewById(R.id.settings_root));
         ActionBar actionBar = this.getSupportActionBar();
         if (actionBar != null) {
             actionBar.setDisplayHomeAsUpEnabled(true);

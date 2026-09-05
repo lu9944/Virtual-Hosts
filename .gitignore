@@ -108,6 +108,7 @@ freeline/
 freeline_project_description.json
 
 .idea/inspectionProfiles/
+/artifacts/
 ### Android template
 # Built application files
 *.apk

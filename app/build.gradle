@@ -3,31 +3,35 @@ plugins {
     id 'com.google.gms.google-services'
 }
 android {
-    compileSdk 36
+    namespace 'com.github.xfalcon.vhosts'
+
+    compileSdk {
+        version = release(36) {
+            it.minorApiLevel = 1
+        }
+    }
+
     defaultConfig {
         applicationId "com.github.xfalcon.vhosts"
-        minSdkVersion 19
-        targetSdkVersion 36
-        versionCode 43
-        versionName "2.2.3"
-        testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
-        vectorDrawables.useSupportLibrary = true
+        minSdk 23
+        targetSdk 36
+        versionCode 44
+        versionName "2.3.0-android16"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
-    productFlavors.all {
-        flavor -> flavor.manifestPlaceholders = [Market_CHANNEL_VALUE: name]
-    }
-    flavorDimensions "CHANNEL"
+    flavorDimensions += "channel"
 
     productFlavors {
         googleplay {
-            dimension "CHANNEL"
-            buildConfigField("boolean", "IS_GooglePlay", "true")
+            dimension "channel"
+            manifestPlaceholders = [Market_CHANNEL_VALUE: "googleplay"]
+            buildConfigField "boolean", "IS_GOOGLE_PLAY", "true"
         }
         github {
-            dimension "CHANNEL"
-            buildConfigField("boolean", "IS_GooglePlay", "false")
+            dimension "channel"
+            manifestPlaceholders = [Market_CHANNEL_VALUE: "github"]
+            buildConfigField "boolean", "IS_GOOGLE_PLAY", "false"
         }
-
     }
     buildTypes {
         release {
@@ -37,38 +41,44 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
-            buildConfigField("boolean", "IS_GooglePlay", "false")
+            versionNameSuffix "-debug"
         }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
-    namespace 'com.github.xfalcon.vhosts'
 
+    buildFeatures {
+        buildConfig true
+    }
+
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a'
+            universalApk false
+        }
+    }
 }
-
 dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation platform('com.google.firebase:firebase-bom:32.1.0')
+    implementation platform('com.google.firebase:firebase-bom:34.18.0')
     implementation 'com.google.firebase:firebase-analytics'
 
-    implementation 'com.android.support:appcompat-v7:33.0.0'
-    implementation 'com.android.support:cardview-v7:33.0.0'
-    implementation 'com.android.support:preference-v7:33.0.0'
-    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
-    implementation 'com.github.zcweng:switch-button:0.0.3@aar'
-    implementation 'com.github.clans:fab:1.6.4'
-    implementation 'com.android.billingclient:billing:6.0.1'
-    implementation 'org.slf4j:slf4j-api:1.7.36'
+    implementation 'androidx.activity:activity:1.13.0'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.cardview:cardview:1.0.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.2'
+    implementation 'androidx.core:core:1.19.0'
+    implementation 'androidx.preference:preference:1.2.1'
+    implementation 'com.android.billingclient:billing:9.1.0'
 
     testImplementation 'junit:junit:4.13.2'
-    androidTestImplementation 'com.android.support.test:rules:1.0.2'
-    androidTestImplementation 'com.android.support.test:runner:1.0.2'
-    androidTestImplementation 'com.android.support.test.espresso:espresso-core:3.0.2'
-
-    compileOnly 'org.projectlombok:lombok:1.18.42'
-    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+    androidTestImplementation 'androidx.test:core:1.7.0'
+    androidTestImplementation 'androidx.test:rules:1.7.0'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
 }
-
