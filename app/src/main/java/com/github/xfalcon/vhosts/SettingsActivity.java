@@ -17,37 +17,21 @@
  */
 package com.github.xfalcon.vhosts;
 
-import android.view.MenuItem;
-import androidx.appcompat.app.ActionBar;
-import androidx.appcompat.app.AppCompatActivity;
 import android.os.Bundle;
-import androidx.core.app.NavUtils;
+
+import androidx.appcompat.app.AppCompatActivity;
+
 import com.github.xfalcon.vhosts.util.UiUtils;
+import com.google.android.material.appbar.MaterialToolbar;
 
-public class SettingsActivity extends AppCompatActivity{
-
-
+public class SettingsActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        setTheme(R.style.AppPreferenceTheme);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
         UiUtils.applySystemBarInsets(this, findViewById(R.id.settings_root));
-        ActionBar actionBar = this.getSupportActionBar();
-        if (actionBar != null) {
-            actionBar.setDisplayHomeAsUpEnabled(true);
-        }
+        MaterialToolbar toolbar = findViewById(R.id.toolbar_settings);
+        toolbar.setNavigationOnClickListener(view -> finish());
     }
-
-      @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        int id = item.getItemId();
-        if (id == android.R.id.home) {
-            NavUtils.navigateUpFromSameTask(this);
-        }
-        return super.onOptionsItemSelected(item);
-    }
-
-
 }

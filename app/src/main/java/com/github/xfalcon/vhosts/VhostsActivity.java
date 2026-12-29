@@ -6,44 +6,78 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
-import android.widget.Button;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.MenuItem;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
-import androidx.preference.PreferenceManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
+import com.github.xfalcon.vhosts.data.HostRule;
+import com.github.xfalcon.vhosts.data.HostRuleValidator;
+import com.github.xfalcon.vhosts.data.HostsDatabase;
 import com.github.xfalcon.vhosts.util.LogUtils;
 import com.github.xfalcon.vhosts.util.UiUtils;
 import com.github.xfalcon.vhosts.vservice.VhostsService;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import com.google.firebase.analytics.FirebaseAnalytics;
 
-import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 public class VhostsActivity extends AppCompatActivity {
     public static final String EXTRA_START_VPN = "com.github.xfalcon.vhosts.extra.START_VPN";
     public static final String EXTRA_TOGGLE_VPN = "com.github.xfalcon.vhosts.extra.TOGGLE_VPN";
     private static final String TAG = VhostsActivity.class.getSimpleName();
 
-    private SwitchCompat vpnButton;
-    private Button selectHosts;
-    private Button bootButton;
+    private View rootView;
+    private MaterialCardView statusCard;
+    private FrameLayout statusIconContainer;
+    private ImageView statusIcon;
+    private TextView vpnStatusText;
+    private TextView vpnSummaryText;
+    private TextView ruleCountText;
+    private TextView emptyTitle;
+    private TextView emptySubtitle;
+    private MaterialSwitch vpnSwitch;
+    private RecyclerView recyclerView;
+    private HostRuleAdapter adapter;
+    private View emptyState;
+    private MaterialButton emptyAddButton;
+    private TextInputEditText searchInput;
+    private ExtendedFloatingActionButton addFab;
+
+    private HostsDatabase database;
+    private final List<HostRule> allRules = new ArrayList<>();
     private boolean updatingUi;
     private boolean receiverRegistered;
 
-    private final ActivityResultLauncher<String[]> openDocumentLauncher = registerForActivityResult(
-            new ActivityResultContracts.OpenDocument(), this::setUriByPrefs
-    );
     private final ActivityResultLauncher<Intent> vpnPermissionLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == Activity.RESULT_OK) {
@@ -70,27 +104,80 @@ public class VhostsActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_vhosts);
-        UiUtils.applySystemBarInsets(this, findViewById(R.id.activity_main));
+        rootView = findViewById(R.id.activity_main);
+        UiUtils.applySystemBarInsets(this, rootView);
         LogUtils.context = getApplicationContext();
         FirebaseAnalytics.getInstance(this);
+        database = HostsDatabase.getInstance(this);
 
-        vpnButton = findViewById(R.id.button_start_vpn);
-        selectHosts = findViewById(R.id.button_select_hosts);
-        bootButton = findViewById(R.id.fab_boot);
+        bindViews();
+        setupToolbar();
+        setupRuleList();
+        setupActions();
+        handleLaunchIntent(getIntent());
+    }
 
-        if (checkHostUri() < 0) {
-            selectHosts.setText(R.string.select_hosts);
-        }
-        updateBootButton();
-        updateVpnUi(VhostsService.isRunning());
+    private void bindViews() {
+        statusCard = findViewById(R.id.card_status);
+        statusIconContainer = findViewById(R.id.status_icon_container);
+        statusIcon = findViewById(R.id.status_icon);
+        vpnStatusText = findViewById(R.id.text_vpn_status);
+        vpnSummaryText = findViewById(R.id.text_vpn_summary);
+        ruleCountText = findViewById(R.id.text_rule_count);
+        emptyTitle = findViewById(R.id.text_empty_title);
+        emptySubtitle = findViewById(R.id.text_empty_subtitle);
+        vpnSwitch = findViewById(R.id.switch_vpn);
+        recyclerView = findViewById(R.id.recycler_hosts);
+        emptyState = findViewById(R.id.layout_empty);
+        emptyAddButton = findViewById(R.id.button_empty_add);
+        searchInput = findViewById(R.id.input_search);
+        addFab = findViewById(R.id.fab_add);
+    }
 
-        vpnButton.setOnCheckedChangeListener((button, checked) -> {
+    private void setupToolbar() {
+        MaterialToolbar toolbar = findViewById(R.id.toolbar);
+        toolbar.setOnMenuItemClickListener(this::handleToolbarMenu);
+    }
+
+    private void setupRuleList() {
+        adapter = new HostRuleAdapter(new HostRuleAdapter.Listener() {
+            @Override
+            public void onRuleClick(HostRule rule) {
+                showRuleDialog(rule);
+            }
+
+            @Override
+            public void onRuleEnabledChanged(HostRule rule, boolean enabled) {
+                setRuleEnabled(rule, enabled);
+            }
+        });
+        recyclerView.setLayoutManager(new LinearLayoutManager(this));
+        recyclerView.setAdapter(adapter);
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                applyFilter();
+            }
+        });
+    }
+
+    private void setupActions() {
+        vpnSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (updatingUi) {
                 return;
             }
-            if (checked) {
-                if (checkHostUri() < 0) {
-                    showHostsRequiredDialog();
+            if (isChecked) {
+                if (!hasEnabledRules()) {
+                    resetVpnSwitch();
+                    showNoRulesDialog();
                 } else {
                     startVpn();
                 }
@@ -98,23 +185,17 @@ public class VhostsActivity extends AppCompatActivity {
                 shutdownVpn();
             }
         });
-        selectHosts.setOnClickListener(view -> selectFile());
-        selectHosts.setOnLongClickListener(view -> {
+        addFab.setOnClickListener(view -> showRuleDialog(null));
+        emptyAddButton.setOnClickListener(view -> showRuleDialog(null));
+    }
+
+    private boolean handleToolbarMenu(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.action_settings) {
             startActivity(new Intent(this, SettingsActivity.class));
             return true;
-        });
-        findViewById(R.id.fab_setting).setOnClickListener(
-                view -> startActivity(new Intent(this, SettingsActivity.class))
-        );
-        bootButton.setOnClickListener(view -> {
-            BootReceiver.setEnabled(this, !BootReceiver.getEnabled(this));
-            updateBootButton();
-        });
-        findViewById(R.id.fab_donation).setOnClickListener(
-                view -> startActivity(new Intent(this, DonationActivity.class))
-        );
-
-        handleLaunchIntent(getIntent());
+        }
+        return false;
     }
 
     @Override
@@ -136,6 +217,7 @@ public class VhostsActivity extends AppCompatActivity {
             );
             receiverRegistered = true;
         }
+        loadRules();
         updateVpnUi(VhostsService.isRunning());
     }
 
@@ -167,24 +249,99 @@ public class VhostsActivity extends AppCompatActivity {
         if (toggle && VhostsService.isRunning()) {
             shutdownVpn();
         } else if (start || toggle) {
-            if (checkHostUri() < 0) {
-                showHostsRequiredDialog();
+            if (!hasEnabledRules()) {
+                showNoRulesDialog();
             } else {
                 startVpn();
             }
         }
     }
 
-    private void selectFile() {
-        try {
-            openDocumentLauncher.launch(new String[]{"text/*", "application/octet-stream", "*/*"});
-        } catch (RuntimeException e) {
-            Toast.makeText(this, R.string.file_select_error, Toast.LENGTH_LONG).show();
-            LogUtils.e(TAG, "Unable to open the system document picker", e);
-            PreferenceManager.getDefaultSharedPreferences(this)
-                    .edit().putBoolean(SettingsFragment.IS_NET, true).apply();
-            startActivity(new Intent(this, SettingsActivity.class));
+    private boolean hasEnabledRules() {
+        return database.getEnabledCount() > 0;
+    }
+
+    private void loadRules() {
+        allRules.clear();
+        allRules.addAll(database.getAllHosts());
+        applyFilter();
+        updateSummary();
+    }
+
+    private void applyFilter() {
+        String query = searchInput.getText() == null
+                ? ""
+                : searchInput.getText().toString().trim().toLowerCase(Locale.ROOT);
+        List<HostRule> filtered = new ArrayList<>();
+        for (HostRule rule : allRules) {
+            if (query.isEmpty()
+                    || rule.getDomain().toLowerCase(Locale.ROOT).contains(query)
+                    || rule.getIp().toLowerCase(Locale.ROOT).contains(query)) {
+                filtered.add(rule);
+            }
         }
+        adapter.submitList(filtered);
+        ruleCountText.setText(getString(R.string.rule_count, allRules.size()));
+
+        if (filtered.isEmpty()) {
+            recyclerView.setVisibility(View.GONE);
+            emptyState.setVisibility(View.VISIBLE);
+            if (!allRules.isEmpty() && !query.isEmpty()) {
+                emptyTitle.setText(R.string.empty_search_title);
+                emptySubtitle.setText(R.string.empty_search_subtitle);
+                emptyAddButton.setVisibility(View.GONE);
+            } else {
+                emptyTitle.setText(R.string.empty_title);
+                emptySubtitle.setText(R.string.empty_subtitle);
+                emptyAddButton.setVisibility(View.VISIBLE);
+            }
+        } else {
+            recyclerView.setVisibility(View.VISIBLE);
+            emptyState.setVisibility(View.GONE);
+        }
+    }
+
+    private void updateSummary() {
+        int total = allRules.size();
+        int enabled = 0;
+        for (HostRule rule : allRules) {
+            if (rule.isEnabled()) {
+                enabled++;
+            }
+        }
+        if (total == 0) {
+            vpnSummaryText.setText(R.string.vpn_summary_empty);
+        } else if (enabled == 0) {
+            vpnSummaryText.setText(getString(R.string.vpn_summary_no_enabled, total));
+        } else {
+            vpnSummaryText.setText(getString(R.string.vpn_summary_enabled, enabled, total));
+        }
+    }
+
+    private void updateVpnUi(boolean running) {
+        if (vpnSwitch == null) {
+            return;
+        }
+        updatingUi = true;
+        vpnSwitch.setChecked(running);
+        updatingUi = false;
+
+        vpnStatusText.setText(running ? R.string.vpn_status_running : R.string.vpn_status_stopped);
+        int primary = ContextCompat.getColor(this, R.color.primary);
+        int outline = ContextCompat.getColor(this, R.color.outline);
+        int muted = ContextCompat.getColor(this, R.color.on_surface_variant);
+        statusCard.setStrokeColor(running ? primary : outline);
+        statusIconContainer.setBackgroundResource(
+                running ? R.drawable.bg_circle_primary : R.drawable.bg_circle_muted);
+        statusIcon.setImageTintList(ColorStateList.valueOf(running ? primary : muted));
+        updateSummary();
+        QuickStartWidget.updateAll(this);
+    }
+
+    private void resetVpnSwitch() {
+        updatingUi = true;
+        vpnSwitch.setChecked(false);
+        updatingUi = false;
     }
 
     private void startVpn() {
@@ -216,75 +373,127 @@ public class VhostsActivity extends AppCompatActivity {
         updateVpnUi(false);
     }
 
-    private int checkHostUri() {
-        SharedPreferences settings = PreferenceManager.getDefaultSharedPreferences(this);
-        if (settings.getBoolean(SettingsFragment.IS_NET, false)) {
-            try (InputStream ignored = openFileInput(SettingsFragment.NET_HOST_FILE)) {
-                return 2;
-            } catch (Exception e) {
-                LogUtils.e(TAG, "Network hosts file not found", e);
-                return -2;
+    private void showNoRulesDialog() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.no_rules_dialog_title)
+                .setMessage(R.string.no_rules_dialog_message)
+                .setPositiveButton(R.string.no_rules_dialog_add, (dialog, which) -> showRuleDialog(null))
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void showRuleDialog(@Nullable HostRule existing) {
+        View content = getLayoutInflater().inflate(R.layout.dialog_host_rule, null);
+        TextInputLayout domainLayout = content.findViewById(R.id.layout_domain);
+        TextInputLayout ipLayout = content.findViewById(R.id.layout_ip);
+        TextInputEditText domainInput = content.findViewById(R.id.input_domain);
+        TextInputEditText ipInput = content.findViewById(R.id.input_ip);
+        MaterialSwitch enabledSwitch = content.findViewById(R.id.switch_rule_enabled);
+
+        if (existing != null) {
+            domainInput.setText(existing.getDomain());
+            ipInput.setText(existing.getIp());
+            enabledSwitch.setChecked(existing.isEnabled());
+        }
+
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+                .setTitle(existing == null ? R.string.add_rule : R.string.edit_rule)
+                .setView(content)
+                .setPositiveButton(R.string.save, null)
+                .setNegativeButton(R.string.cancel, null);
+        if (existing != null) {
+            builder.setNeutralButton(R.string.delete, null);
+        }
+        AlertDialog dialog = builder.create();
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                domainLayout.setError(null);
+                ipLayout.setError(null);
+
+                String rawDomain = textOf(domainInput);
+                if (rawDomain.isEmpty()) {
+                    domainLayout.setError(getString(R.string.domain_required));
+                    domainInput.requestFocus();
+                    return;
+                }
+                String domain = HostRuleValidator.normalizeDomain(rawDomain);
+                if (domain == null) {
+                    domainLayout.setError(getString(R.string.domain_invalid));
+                    domainInput.requestFocus();
+                    return;
+                }
+                HostRule duplicate = database.findByDomain(domain);
+                if (duplicate != null && (existing == null || duplicate.getId() != existing.getId())) {
+                    domainLayout.setError(getString(R.string.domain_duplicate));
+                    domainInput.requestFocus();
+                    return;
+                }
+
+                String rawIp = textOf(ipInput);
+                if (rawIp.isEmpty()) {
+                    ipLayout.setError(getString(R.string.ip_required));
+                    ipInput.requestFocus();
+                    return;
+                }
+                String ip = HostRuleValidator.normalizeIp(rawIp);
+                if (ip == null) {
+                    ipLayout.setError(getString(R.string.ip_invalid));
+                    ipInput.requestFocus();
+                    return;
+                }
+
+                boolean enabled = enabledSwitch.isChecked();
+                if (existing == null) {
+                    database.insertHost(new HostRule(domain, ip, enabled));
+                } else {
+                    database.updateHost(new HostRule(
+                            existing.getId(), domain, ip, enabled,
+                            existing.getCreatedAt(), existing.getUpdatedAt()));
+                }
+                dialog.dismiss();
+                loadRules();
+                updateVpnUi(VhostsService.isRunning());
+                VhostsService.reloadHostsIfRunning(this);
+                Toast.makeText(this, R.string.rule_saved, Toast.LENGTH_SHORT).show();
+            });
+
+            if (existing != null) {
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+                        .setTextColor(ContextCompat.getColor(this, R.color.error));
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                    dialog.dismiss();
+                    deleteRule(existing);
+                });
             }
-        }
-        String uriValue = settings.getString(SettingsFragment.HOSTS_URI, null);
-        if (uriValue == null) {
-            return -1;
-        }
-        try (InputStream ignored = getContentResolver().openInputStream(Uri.parse(uriValue))) {
-            return ignored == null ? -1 : 1;
-        } catch (Exception e) {
-            LogUtils.e(TAG, "Local hosts file not found", e);
-            return -1;
-        }
+        });
+        dialog.show();
     }
 
-    private void setUriByPrefs(Uri uri) {
-        if (uri == null) {
-            return;
-        }
-        try {
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            PreferenceManager.getDefaultSharedPreferences(this).edit()
-                    .putString(SettingsFragment.HOSTS_URI, uri.toString())
-                    .putBoolean(SettingsFragment.IS_NET, false)
-                    .apply();
-            if (checkHostUri() == 1) {
-                selectHosts.setText(R.string.re_select_hosts);
-                updateVpnUi(false);
-            } else {
-                Toast.makeText(this, R.string.permission_error, Toast.LENGTH_LONG).show();
-            }
-        } catch (SecurityException e) {
-            Toast.makeText(this, R.string.permission_error, Toast.LENGTH_LONG).show();
-            LogUtils.e(TAG, "Unable to persist document permission", e);
-        }
+    private String textOf(TextView view) {
+        CharSequence text = view.getText();
+        return text == null ? "" : text.toString().trim();
     }
 
-    private void updateVpnUi(boolean running) {
-        if (vpnButton == null) {
-            return;
-        }
-        updatingUi = true;
-        vpnButton.setChecked(running);
-        vpnButton.setText(running ? R.string.stop_vpn : R.string.start_vpn);
-        selectHosts.setEnabled(!running);
-        selectHosts.setAlpha(running ? 0.5f : 1.0f);
-        updatingUi = false;
-        QuickStartWidget.updateAll(this);
+    private void setRuleEnabled(HostRule rule, boolean enabled) {
+        database.setEnabled(rule.getId(), enabled);
+        loadRules();
+        updateVpnUi(VhostsService.isRunning());
+        VhostsService.reloadHostsIfRunning(this);
     }
 
-    private void updateBootButton() {
-        bootButton.setText(BootReceiver.getEnabled(this) ? R.string.boot_enabled : R.string.boot_disabled);
-    }
-
-    private void showHostsRequiredDialog() {
-        updateVpnUi(false);
-        new AlertDialog.Builder(this)
-                .setCancelable(false)
-                .setTitle(R.string.dialog_title)
-                .setMessage(R.string.dialog_message)
-                .setPositiveButton(R.string.dialog_confirm, (dialog, which) -> selectFile())
-                .setNegativeButton(R.string.dialog_cancel, null)
+    private void deleteRule(HostRule rule) {
+        database.deleteHost(rule.getId());
+        loadRules();
+        updateVpnUi(VhostsService.isRunning());
+        VhostsService.reloadHostsIfRunning(this);
+        Snackbar.make(rootView, R.string.rule_deleted, Snackbar.LENGTH_LONG)
+                .setAnchorView(addFab)
+                .setAction(R.string.undo, view -> {
+                    database.insertHost(new HostRule(rule.getDomain(), rule.getIp(), rule.isEnabled()));
+                    loadRules();
+                    updateVpnUi(VhostsService.isRunning());
+                    VhostsService.reloadHostsIfRunning(this);
+                })
                 .show();
     }
 }

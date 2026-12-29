@@ -1,13 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#03A9F4</color>
-    <color name="primary_dark">#0288D1</color>
-    <color name="primary_light">#B3E5FC</color>
-    <color name="accent">#03A9F4</color>
-    <color name="primary_text">#212121</color>
-    <color name="secondary_text">#757575</color>
+    <color name="primary">#2563EB</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="primary_container">#DBEAFE</color>
+    <color name="on_primary_container">#1E3A8A</color>
+    <color name="secondary">#0D9488</color>
+    <color name="on_secondary">#FFFFFF</color>
+    <color name="secondary_container">#CCFBF1</color>
+    <color name="on_secondary_container">#115E59</color>
+    <color name="app_background">#F3F6FB</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="on_surface">#111827</color>
+    <color name="surface_variant">#E8EEF6</color>
+    <color name="on_surface_variant">#5B6675</color>
+    <color name="surface_container">#EDF2F8</color>
+    <color name="surface_container_low">#F8FAFD</color>
+    <color name="surface_container_high">#E4EBF4</color>
+    <color name="surface_container_highest">#DDE5EF</color>
+    <color name="outline">#D5DFEB</color>
+    <color name="error">#DC2626</color>
+    <color name="error_container">#FEE2E2</color>
+    <color name="on_error_container">#7F1D1D</color>
+    <color name="success">#16A34A</color>
+
+    <!-- Legacy names used by widgets, strings and older screens. -->
+    <color name="primary_dark">#1D4ED8</color>
+    <color name="primary_light">#DBEAFE</color>
+    <color name="accent">#2563EB</color>
+    <color name="primary_text">#111827</color>
+    <color name="secondary_text">#5B6675</color>
     <color name="icons">#FFFFFF</color>
-    <color name="divider">#BDBDBD</color>
+    <color name="divider">#E5E7EB</color>
     <color name="startup_on">#ff51d367</color>
     <color name="startup_off">#F44336</color>
     <color name="fab_yellowNormal">#ffeb3b</color>

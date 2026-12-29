@@ -18,33 +18,39 @@
 
 package com.github.xfalcon.vhosts.vservice;
 
+import com.github.xfalcon.vhosts.data.HostRule;
 import com.github.xfalcon.vhosts.util.LogUtils;
 import org.xbill.DNS.*;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class DnsChange {
 
-    static String TAG = DnsChange.class.getSimpleName();
-    static ConcurrentHashMap<String, String> DOMAINS_IP_MAPS4 = null;
-    static ConcurrentHashMap<String, String> DOMAINS_IP_MAPS6 = null;
+    static final String TAG = DnsChange.class.getSimpleName();
 
+    private static final class RuleMaps {
+        final Map<String, String> v4;
+        final Map<String, String> v6;
+
+        RuleMaps(Map<String, String> v4, Map<String, String> v6) {
+            this.v4 = v4;
+            this.v6 = v6;
+        }
+    }
+
+    private static volatile RuleMaps CURRENT_MAPS =
+            new RuleMaps(new ConcurrentHashMap<>(), new ConcurrentHashMap<>());
 
     public static ByteBuffer handle_dns_packet(Packet packet) {
-        if (DOMAINS_IP_MAPS4 == null) {
-            LogUtils.d(TAG, "DOMAINS_IP_MAPS IS　NULL　HOST FILE ERROR");
-            return null;
-        }
         try {
+            RuleMaps maps = CURRENT_MAPS;
             ByteBuffer packet_buffer = packet.backingBuffer;
             packet_buffer.mark();
             byte[] tmp_bytes = new byte[packet_buffer.remaining()];
@@ -52,40 +58,44 @@ public class DnsChange {
             packet_buffer.reset();
             Message message = new Message(tmp_bytes);
             org.xbill.DNS.Record question = message.getQuestion();
-            ConcurrentHashMap<String, String> DOMAINS_IP_MAPS;
+            Map<String, String> domainsIpMap;
             int type = question.getType();
-            if (type == Type.A)
-                DOMAINS_IP_MAPS = DOMAINS_IP_MAPS4;
-            else if (type == Type.AAAA)
-                DOMAINS_IP_MAPS = DOMAINS_IP_MAPS6;
-            else return null;
-            Name query_domain = message.getQuestion().getName();
-            String query_string = query_domain.toString();
-            LogUtils.d(TAG, "query: " + question.getType() + " :" + query_string);
-            if (!DOMAINS_IP_MAPS.containsKey(query_string)) {
-                query_string = "." + query_string;
+            if (type == Type.A) {
+                domainsIpMap = maps.v4;
+            } else if (type == Type.AAAA) {
+                domainsIpMap = maps.v6;
+            } else {
+                return null;
+            }
+            Name queryDomain = question.getName();
+            String queryString = queryDomain.toString().toLowerCase(Locale.ROOT);
+            LogUtils.d(TAG, "query: " + question.getType() + " :" + queryString);
+            if (!domainsIpMap.containsKey(queryString)) {
+                queryString = "." + queryString;
                 int j = 0;
                 while (true) {
-                    int i = query_string.indexOf(".", j);
+                    int i = queryString.indexOf(".", j);
                     if (i == -1) {
                         return null;
                     }
-                    String str = query_string.substring(i);
-
+                    String str = queryString.substring(i);
                     if (".".equals(str) || "".equals(str)) {
                         return null;
                     }
-                    if (DOMAINS_IP_MAPS.containsKey(str)) {
-                        query_string = str;
+                    if (domainsIpMap.containsKey(str)) {
+                        queryString = str;
                         break;
                     }
                     j = i + 1;
                 }
             }
-            InetAddress address = Address.getByAddress(DOMAINS_IP_MAPS.get(query_string));
+            InetAddress address = Address.getByAddress(domainsIpMap.get(queryString));
             org.xbill.DNS.Record record;
-            if (type == Type.A) record = new ARecord(query_domain, 1, 86400, address);
-            else record = new AAAARecord(query_domain, 1, 86400, address);
+            if (type == Type.A) {
+                record = new ARecord(queryDomain, 1, 86400, address);
+            } else {
+                record = new AAAARecord(queryDomain, 1, 86400, address);
+            }
             message.addRecord(record, 1);
             message.getHeader().setFlag(Flags.QR);
             packet_buffer.limit(packet_buffer.capacity());
@@ -95,51 +105,45 @@ public class DnsChange {
             packet.swapSourceAndDestination();
             packet.updateUDPBuffer(packet_buffer, packet_buffer.remaining());
             packet_buffer.position(packet_buffer.limit());
-            LogUtils.d(TAG, "hit: " + question.getType() + " :" + query_domain.toString() + " :" + address.getHostName());
+            LogUtils.d(TAG, "hit: " + question.getType() + " :" + queryDomain + " :" + address.getHostAddress());
             return packet_buffer;
         } catch (Exception e) {
             LogUtils.d(TAG, "dns hook error", e);
             return null;
         }
-
     }
 
-    public static int handle_hosts(InputStream inputStream) {
-        String STR_COMMENT = "#";
-        String HOST_PATTERN_STR = "^\\s*(" + STR_COMMENT + "?)\\s*(\\S*)\\s*([^" + STR_COMMENT + "]*)" + STR_COMMENT + "?(.*)$";
-        Pattern HOST_PATTERN = Pattern.compile(HOST_PATTERN_STR);
-        try {
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(inputStream, StandardCharsets.UTF_8));
-            String line;
-            DOMAINS_IP_MAPS4 = new ConcurrentHashMap<>();
-            DOMAINS_IP_MAPS6 = new ConcurrentHashMap<>();
-            while (!Thread.interrupted() && (line = reader.readLine()) != null) {
-                if (line.length() > 1000 || line.startsWith(STR_COMMENT)) continue;
-                Matcher matcher = HOST_PATTERN.matcher(line);
-                if (matcher.find()) {
-                    String ip = matcher.group(2).trim();
-                    try {
-                        Address.getByAddress(ip);
-                    } catch (Exception e) {
-                        continue;
-                    }
-                    if (ip.contains(":")) {
-                        DOMAINS_IP_MAPS6.put(matcher.group(3).trim() + ".", ip);
+    /**
+     * Atomically replaces the active rule set with the enabled records from SQLite.
+     *
+     * @return number of loaded rules.
+     */
+    public static synchronized int loadHostRules(List<HostRule> rules) {
+        Map<String, String> v4 = new ConcurrentHashMap<>();
+        Map<String, String> v6 = new ConcurrentHashMap<>();
+        if (rules != null) {
+            for (HostRule rule : rules) {
+                if (rule == null || !rule.isEnabled()) {
+                    continue;
+                }
+                try {
+                    String ip = rule.getIp();
+                    InetAddress address = Address.getByAddress(ip);
+                    String key = rule.getMatchKey().toLowerCase(Locale.ROOT);
+                    if (address instanceof Inet6Address) {
+                        v6.put(key, address.getHostAddress());
+                    } else if (address instanceof Inet4Address) {
+                        v4.put(key, address.getHostAddress());
                     } else {
-                        DOMAINS_IP_MAPS4.put(matcher.group(3).trim() + ".", ip);
+                        LogUtils.w(TAG, "Skipping unsupported address family: " + rule.getDomain());
                     }
+                } catch (Exception e) {
+                    LogUtils.w(TAG, "Skipping invalid host rule: " + rule.getDomain() + " -> " + rule.getIp());
                 }
             }
-            reader.close();
-            inputStream.close();
-            LogUtils.d(TAG, DOMAINS_IP_MAPS4.toString());
-            LogUtils.d(TAG, DOMAINS_IP_MAPS6.toString());
-            return DOMAINS_IP_MAPS4.size() + DOMAINS_IP_MAPS6.size();
-        } catch (IOException e) {
-            LogUtils.d(TAG, "Hook dns error", e);
-            return 0;
         }
+        CURRENT_MAPS = new RuleMaps(v4, v6);
+        LogUtils.d(TAG, "Loaded host rules v4=" + v4.size() + " v6=" + v6.size());
+        return v4.size() + v6.size();
     }
-
 }

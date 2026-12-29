@@ -8,6 +8,7 @@ import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
+import com.github.xfalcon.vhosts.data.HostsDatabase;
 import com.github.xfalcon.vhosts.vservice.VhostsService;
 
 @TargetApi(Build.VERSION_CODES.N)
@@ -16,6 +17,11 @@ public class QuickStartTileService extends TileService {
     public void onClick() {
         if (VhostsService.isRunning()) {
             VhostsService.stopVService(this);
+            updateTile(Tile.STATE_INACTIVE);
+            return;
+        }
+        if (HostsDatabase.getInstance(this).getEnabledCount() == 0) {
+            openPermissionActivity();
             updateTile(Tile.STATE_INACTIVE);
             return;
         }

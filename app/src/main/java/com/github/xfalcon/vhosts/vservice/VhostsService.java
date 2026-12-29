@@ -24,7 +24,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
@@ -35,6 +34,8 @@ import androidx.core.content.ContextCompat;
 import com.github.xfalcon.vhosts.R;
 import com.github.xfalcon.vhosts.SettingsFragment;
 import com.github.xfalcon.vhosts.VhostsActivity;
+import com.github.xfalcon.vhosts.data.HostRule;
+import com.github.xfalcon.vhosts.data.HostsDatabase;
 import com.github.xfalcon.vhosts.util.LogUtils;
 import org.xbill.DNS.Address;
 
@@ -42,6 +43,7 @@ import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.Selector;
+import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -118,7 +120,7 @@ public class VhostsService extends VpnService {
 
     private void startVpn() {
         try {
-            if (!setupHostFile()) {
+            if (!setupHosts()) {
                 stopSelf();
                 return;
             }
@@ -164,30 +166,40 @@ public class VhostsService extends VpnService {
     }
 
 
-    private boolean setupHostFile() {
-        SharedPreferences settings = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this);
-        boolean isNet = settings.getBoolean(SettingsFragment.IS_NET, false);
-        String uriPath = settings.getString(SettingsFragment.HOSTS_URI, null);
+    private boolean setupHosts() {
         try {
-            InputStream inputStream;
-            if (isNet) {
-                inputStream = openFileInput(SettingsFragment.NET_HOST_FILE);
-            } else if (uriPath != null) {
-                inputStream = getContentResolver().openInputStream(Uri.parse(uriPath));
-            } else {
-                inputStream = null;
-            }
-            int count = inputStream == null ? 0 : DnsChange.handle_hosts(inputStream);
+            List<HostRule> rules = HostsDatabase.getInstance(this).getEnabledHosts();
+            int count = DnsChange.loadHostRules(rules);
             if (count == 0) {
-                showToast(isNet ? R.string.no_net_record : R.string.no_local_record);
+                showToast(R.string.no_enabled_rules);
                 return false;
             }
             return true;
         } catch (Exception e) {
-            showToast(isNet ? R.string.no_net_record : R.string.no_local_record);
-            LogUtils.e(TAG, "error setup host file service", e);
+            showToast(R.string.no_enabled_rules);
+            LogUtils.e(TAG, "error setup host rules from database", e);
             return false;
         }
+    }
+
+    /**
+     * Reloads enabled rules from SQLite into the running DNS map without
+     * restarting the VPN interface. No-op when the service is not running.
+     */
+    public static void reloadHostsIfRunning(Context context) {
+        if (!isRunning) {
+            return;
+        }
+        Context appContext = context.getApplicationContext();
+        new Thread(() -> {
+            try {
+                List<HostRule> rules = HostsDatabase.getInstance(appContext).getEnabledHosts();
+                int count = DnsChange.loadHostRules(rules);
+                LogUtils.d(TAG, "Reloaded host rules: " + count);
+            } catch (Exception e) {
+                LogUtils.e(TAG, "Failed to reload host rules", e);
+            }
+        }, "VhostsService-reload").start();
     }
 
     private void showToast(int messageRes) {
