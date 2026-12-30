@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/app_scope_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/app_background"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar_app_scope"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@android:color/transparent"
+        app:navigationContentDescription="@string/navigate_up"
+        app:navigationIcon="@drawable/ic_arrow_back"
+        app:navigationIconTint="@color/on_surface"
+        app:title="@string/app_scope_activity_title"
+        app:titleTextColor="@color/on_surface" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp">
+
+        <RadioGroup
+            android:id="@+id/group_app_scope"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/radio_scope_all"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/app_scope_mode_all" />
+
+            <RadioButton
+                android:id="@+id/radio_scope_selected"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/app_scope_mode_selected" />
+
+            <RadioButton
+                android:id="@+id/radio_scope_excluded"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/app_scope_mode_excluded" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/app_scope_note"
+            android:textColor="@color/on_surface_variant"
+            android:textSize="12sp" />
+
+        <ProgressBar
+            android:id="@+id/progress_app_scope"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" />
+
+        <TextView
+            android:id="@+id/text_app_scope_loading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/app_scope_loading"
+            android:textColor="@color/on_surface_variant"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_app_scope_save"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/app_scope_save" />
+    </LinearLayout>
+
+    <ListView
+        android:id="@+id/list_app_scope"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:choiceMode="multipleChoice"
+        android:paddingBottom="16dp" />
+</LinearLayout>

@@ -18,28 +18,56 @@ package com.github.xfalcon.vhosts.vservice;
 
 import java.nio.ByteBuffer;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class ByteBufferPool
 {
-    private static final int BUFFER_SIZE = 16384; // XXX: Is this ideal?
-    private static ConcurrentLinkedQueue<ByteBuffer> pool = new ConcurrentLinkedQueue<>();
+    public static final int BUFFER_SIZE = 16384;
+    public static final int MAX_POOL_SIZE = 128;
+
+    private static final ConcurrentLinkedQueue<ByteBuffer> pool = new ConcurrentLinkedQueue<>();
+    private static final AtomicInteger allocated = new AtomicInteger();
+    private static final AtomicInteger poolSize = new AtomicInteger();
 
     public static ByteBuffer acquire()
     {
         ByteBuffer buffer = pool.poll();
-        if (buffer == null)
-            buffer = ByteBuffer.allocateDirect(BUFFER_SIZE); // Using DirectBuffer for zero-copy
-        return buffer;
+        if (buffer != null) {
+            poolSize.decrementAndGet();
+            buffer.clear();
+            return buffer;
+        }
+        allocated.incrementAndGet();
+        return ByteBuffer.allocateDirect(BUFFER_SIZE);
     }
 
     public static void release(ByteBuffer buffer)
     {
+        if (buffer == null) {
+            return;
+        }
         buffer.clear();
-        pool.offer(buffer);
+        if (pool.size() < MAX_POOL_SIZE) {
+            if (pool.offer(buffer)) {
+                poolSize.incrementAndGet();
+            }
+        }
+    }
+
+    public static int poolSize()
+    {
+        return poolSize.get();
+    }
+
+    public static int allocatedCount()
+    {
+        return allocated.get();
     }
 
     public static void clear()
     {
         pool.clear();
+        poolSize.set(0);
+        allocated.set(0);
     }
 }

@@ -13,13 +13,14 @@ import com.github.xfalcon.vhosts.vservice.VhostsService;
 public class QuickStartWidget extends AppWidgetProvider {
     static void updateAppWidget(Context context, AppWidgetManager manager, int appWidgetId) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.quick_start_widget);
-        Intent intent = new Intent(context, VhostsActivity.class)
-                .setAction("widget-toggle-" + appWidgetId)
-                .putExtra(VhostsActivity.EXTRA_TOGGLE_VPN, true)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent intent = new Intent(context, VpnControlActivity.class)
+                .setAction(VpnControlActivity.ACTION_TOGGLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 context,
-                appWidgetId,
+                1000 + appWidgetId,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );

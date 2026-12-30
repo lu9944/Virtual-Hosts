@@ -45,21 +45,43 @@ public class Packet {
     private boolean isUDP;
 
     public Packet(ByteBuffer buffer) throws UnknownHostException {
+        int startPosition = buffer.position();
+        int limit = buffer.limit();
+        if (buffer.remaining() < 1) {
+            throw new IllegalArgumentException("Empty packet");
+        }
         byte versionAndIHL = buffer.get();
         byte version = (byte) (versionAndIHL >> 4);
         if (version == 4) {
             IP_HEADER_SIZE = IP4_HEADER_SIZE;
             byte IHL = (byte) (versionAndIHL & 0x0F);
             int headerLength = IHL << 2;
+            if (headerLength < IP4_HEADER_SIZE) {
+                throw new IllegalArgumentException("Invalid IPv4 header length");
+            }
             this.ipHeader = new IP4Header(buffer, version, IHL, headerLength);
+            int optionsLength = headerLength - IP4_HEADER_SIZE;
+            if (optionsLength > 0) {
+                if (buffer.remaining() < optionsLength) {
+                    throw new IllegalArgumentException("Truncated IPv4 options");
+                }
+                buffer.position(buffer.position() + optionsLength);
+            }
+            int totalLength = this.ipHeader.totalLength;
+            if (totalLength < headerLength || totalLength > limit - startPosition) {
+                throw new IllegalArgumentException("Invalid IPv4 total length");
+            }
+            buffer.limit(startPosition + totalLength);
         } else if (version == 6) {
             IP_HEADER_SIZE = IP6_HEADER_SIZE;
             this.ipHeader = new IP6Header(buffer, version);
+            int fullLength = IP6_HEADER_SIZE + this.ipHeader.totalLength;
+            if (fullLength > limit - startPosition) {
+                throw new IllegalArgumentException("Invalid IPv6 payload length");
+            }
+            buffer.limit(startPosition + fullLength);
         } else {
-            LogUtils.d("Un Know Packet", version + "");
-            this.isTCP = false;
-            this.isUDP = false;
-            return;
+            throw new IllegalArgumentException("Unsupported IP version");
         }
         if (this.ipHeader.protocol == TCP) {
             this.tcpHeader = new TCPHeader(buffer);
@@ -67,8 +89,15 @@ public class Packet {
             this.IP_TRAN_SIZE = IP_HEADER_SIZE + TCP_HEADER_SIZE;
         } else if (ipHeader.protocol == UDP) {
             this.udpHeader = new UDPHeader(buffer);
+            if (this.udpHeader.length < UDP_HEADER_SIZE
+                    || this.udpHeader.length > buffer.limit() - startPosition - IP_HEADER_SIZE) {
+                throw new IllegalArgumentException("Invalid UDP length");
+            }
             this.isUDP = true;
             this.IP_TRAN_SIZE = IP_HEADER_SIZE + UDP_HEADER_SIZE;
+        } else {
+            this.isTCP = false;
+            this.isUDP = false;
         }
         this.backingBuffer = buffer;
     }
@@ -165,11 +194,6 @@ public class Packet {
         ByteBuffer buffer;
         // Calculate pseudo-header checksum
         if (this.ipHeader.version == 4) {
-            if (isUDP()) {
-                backingBuffer.putShort(IP_HEADER_SIZE + 6, (short) 0);
-                udpHeader.checksum = 0;
-                return;
-            }
             buffer = ByteBuffer.wrap(ipHeader.sourceAddress.getAddress());
             sum = BitUtils.getUnsignedShort(buffer.getShort()) + BitUtils.getUnsignedShort(buffer.getShort());
             buffer = ByteBuffer.wrap(ipHeader.destinationAddress.getAddress());
@@ -206,6 +230,9 @@ public class Packet {
             sum = (sum & 0xFFFF) + (sum >> 16);
 
         sum = ~sum;
+        if (isUDP() && sum == 0) {
+            sum = 0xFFFF;
+        }
         if (isUDP()) udpHeader.checksum = sum;
         else tcpHeader.checksum = sum;
         backingBuffer.putShort(IP_HEADER_SIZE + pos, (short) sum);
@@ -397,6 +424,9 @@ public class Packet {
         private byte[] optionsAndPadding;
 
         private TCPHeader(ByteBuffer buffer) {
+            if (buffer.remaining() < TCP_HEADER_SIZE) {
+                throw new IllegalArgumentException("Truncated TCP header");
+            }
             this.sourcePort = BitUtils.getUnsignedShort(buffer.getShort());
             this.destinationPort = BitUtils.getUnsignedShort(buffer.getShort());
 
@@ -412,6 +442,9 @@ public class Packet {
             this.urgentPointer = BitUtils.getUnsignedShort(buffer.getShort());
 
             int optionsLength = this.headerLength - TCP_HEADER_SIZE;
+            if (optionsLength < 0 || buffer.remaining() < optionsLength) {
+                throw new IllegalArgumentException("Invalid TCP header length");
+            }
             if (optionsLength > 0) {
                 optionsAndPadding = new byte[optionsLength];
                 buffer.get(optionsAndPadding, 0, optionsLength);
@@ -440,6 +473,10 @@ public class Packet {
 
         public boolean isURG() {
             return (flags & URG) == URG;
+        }
+
+        public int flags() {
+            return flags & 0xFF;
         }
 
         private void fillHeader(ByteBuffer buffer) {

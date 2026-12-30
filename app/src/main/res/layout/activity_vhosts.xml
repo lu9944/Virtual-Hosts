@@ -102,6 +102,20 @@
                 app:layout_constraintStart_toStartOf="@id/text_vpn_status"
                 app:layout_constraintTop_toBottomOf="@id/text_vpn_status" />
 
+            <TextView
+                android:id="@+id/text_vpn_detail"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="3"
+                android:text="@string/vpn_detail_stopped"
+                android:textColor="@color/on_surface_variant"
+                android:textSize="11sp"
+                app:layout_constraintEnd_toStartOf="@id/switch_vpn"
+                app:layout_constraintStart_toStartOf="@id/text_vpn_status"
+                app:layout_constraintTop_toBottomOf="@id/text_vpn_summary" />
+
         </androidx.constraintlayout.widget.ConstraintLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -131,6 +145,63 @@
             android:singleLine="true" />
     </com.google.android.material.textfield.TextInputLayout>
 
+    <HorizontalScrollView
+        android:id="@+id/batch_bar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        android:fillViewport="true"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layout_search">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <TextView
+                android:id="@+id/text_batch_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/on_surface"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_batch_enable"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="@string/batch_enable" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_batch_disable"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/batch_disable" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_batch_delete"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/batch_delete" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/button_batch_done"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/batch_done" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
     <TextView
         android:id="@+id/text_section_title"
         android:layout_width="wrap_content"
@@ -142,7 +213,7 @@
         android:textColor="@color/on_surface"
         android:textSize="16sp"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/layout_search" />
+        app:layout_constraintTop_toBottomOf="@id/batch_bar" />
 
     <TextView
         android:id="@+id/text_rule_count"

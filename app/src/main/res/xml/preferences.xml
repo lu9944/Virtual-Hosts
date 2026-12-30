@@ -5,20 +5,60 @@
     android:layout_height="match_parent"
     tools:context=".SettingsFragment">
 
-    <PreferenceCategory android:title="@string/settings_category_dns">
-        <SwitchPreferenceCompat
-            android:defaultValue="false"
-            android:key="IS_CUS_DNS"
-            android:summary="@string/pref_dns_title_summary"
-            android:title="@string/pref_dns_title" />
+    <PreferenceCategory android:title="@string/settings_category_network">
+        <ListPreference
+            android:defaultValue="FOLLOW_NETWORK"
+            android:entries="@array/dns_mode_entries"
+            android:entryValues="@array/dns_mode_values"
+            android:key="DNS_MODE"
+            android:summary="@string/pref_dns_mode_summary"
+            android:title="@string/pref_dns_mode_title" />
+
         <EditTextPreference
-            android:defaultValue="8.8.8.8"
-            android:dialogTitle="@string/pref_dns"
-            android:key="IPV4_DNS"
+            android:defaultValue=""
+            android:dialogTitle="@string/pref_custom_dns_v4_title"
+            android:key="CUSTOM_DNS_V4"
             android:selectAllOnFocus="true"
             android:singleLine="true"
-            android:summary="@string/pref_dns_summary"
-            android:title="@string/pref_dns" />
+            android:summary="@string/pref_custom_dns_v4_summary"
+            android:title="@string/pref_custom_dns_v4_title" />
+
+        <EditTextPreference
+            android:defaultValue=""
+            android:dialogTitle="@string/pref_custom_dns_v6_title"
+            android:key="CUSTOM_DNS_V6"
+            android:selectAllOnFocus="true"
+            android:singleLine="true"
+            android:summary="@string/pref_custom_dns_v6_summary"
+            android:title="@string/pref_custom_dns_v6_title" />
+
+        <Preference
+            android:key="network_status"
+            android:persistent="false"
+            android:summary="@string/pref_network_status_summary"
+            android:title="@string/pref_network_status_title" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/settings_category_apps">
+        <Preference
+            android:key="app_scope"
+            android:persistent="false"
+            android:summary="@string/app_scope_summary"
+            android:title="@string/app_scope_title" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/settings_category_diagnostics">
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="DIAGNOSTICS_ENABLED"
+            android:summary="@string/diagnostics_enabled_summary"
+            android:title="@string/diagnostics_enabled_title" />
+
+        <Preference
+            android:key="diagnostics_open"
+            android:persistent="false"
+            android:summary="@string/diagnostics_pref_summary"
+            android:title="@string/diagnostics_pref_title" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_category_system">
@@ -27,6 +67,12 @@
             android:key="RECONNECT_ON_REBOOT"
             android:summary="@string/pref_boot_summary"
             android:title="@string/pref_boot_title" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="SUBSCRIPTIONS_PERIODIC"
+            android:summary="@string/pref_subscription_periodic_summary"
+            android:title="@string/pref_subscription_periodic_title" />
     </PreferenceCategory>
 
 </PreferenceScreen>

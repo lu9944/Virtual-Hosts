@@ -1,0 +1,138 @@
+name: Release Android 16 arm64
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-arm64-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android 16 QPR2 SDK
+        run: sdkmanager "platforms;android-36.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Read and verify app version against tag
+        id: version
+        shell: bash
+        run: |
+          version_name="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]+"([^"]+)".*/\1/p' app/build.gradle | head -n 1)"
+          version_code="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' app/build.gradle | head -n 1)"
+          test -n "$version_name"
+          test -n "$version_code"
+          tag="${GITHUB_REF_NAME}"
+          if [[ "$version_name" == *-debug* ]]; then
+            echo "Release versionName must not contain -debug" >&2
+            exit 1
+          fi
+          if [[ "$tag" != "v${version_name}" ]]; then
+            echo "Tag $tag does not match app version v${version_name}" >&2
+            exit 1
+          fi
+          echo "name=$version_name" >> "$GITHUB_OUTPUT"
+          echo "code=$version_code" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse to overwrite an existing release tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; refusing to replace its assets" >&2
+            exit 1
+          fi
+
+      - name: Prepare temporary signing material
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          umask 077
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "Missing release signing secrets" >&2
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > release.keystore
+          cat > keystore.properties <<EOF
+          storeFile=release.keystore
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+          chmod 600 release.keystore keystore.properties
+
+      - name: Test, lint and assemble signed release
+        run: ./gradlew --no-daemon :app:testGithubDebugUnitTest :app:lintGithubRelease :app:assembleGithubRelease
+
+      - name: Verify release APK and write metadata
+        shell: bash
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          EXPECTED_CERT_SHA256: ${{ secrets.RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          apk_path="$(find app/build/outputs/apk/github/release -type f -name '*arm64-v8a*.apk' -print -quit)"
+          test -n "$apk_path"
+          mkdir -p artifacts
+          apk_name="Virtual-Hosts-${VERSION_NAME}-arm64-v8a-release.apk"
+          cp "$apk_path" "artifacts/$apk_name"
+          RELEASE_INFO_FILE="artifacts/release-info.txt" scripts/verify-release.sh "artifacts/$apk_name"
+          (cd artifacts && sha256sum "$apk_name" > SHA256SUMS)
+
+      - name: Clean temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f release.keystore keystore.properties
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          notes="$(cat <<EOF
+          Automated signed release from \`${GITHUB_SHA}\` on tag \`${tag}\`.
+
+          - Version: \`${VERSION_NAME}\` (code \`${VERSION_CODE}\`)
+          - Variant: \`githubRelease\`
+          - ABI: \`arm64-v8a\`
+          - Package: \`com.github.xfalcon.vhosts\`
+          - Signing and SHA256 metadata: see \`release-info.txt\` and \`SHA256SUMS\`
+
+          Verify signature locally with \`apksigner verify --verbose --print-certs\`.
+          EOF
+          )"
+          gh release create "$tag" artifacts/* --target "$GITHUB_SHA" --title "Virtual Hosts ${VERSION_NAME}" --notes "$notes"

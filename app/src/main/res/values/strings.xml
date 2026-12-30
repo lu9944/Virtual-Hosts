@@ -115,4 +115,213 @@
     <string name="cd_rule_switch">Enable or disable %1$s</string>
     <string name="navigate_up">Back</string>
 
+
+    <!-- VPN lifecycle, status and errors -->
+    <string name="vpn_status_preparing">Waiting for VPN permission</string>
+    <string name="vpn_status_starting">Starting resolution service</string>
+    <string name="vpn_status_stopping">Stopping resolution service</string>
+    <string name="vpn_status_error">Resolution service error</string>
+    <string name="vpn_running_summary">%1$d rules enabled · applied r%2$d · saved r%3$d</string>
+    <string name="vpn_stopped_saved">Saved r%1$d · applies on next start</string>
+    <string name="vpn_detail_stopped">Local rules are saved. Start the VPN to apply them.</string>
+    <string name="vpn_detail_error_tap">Tap to retry</string>
+    <string name="vpn_establish_failed">Unable to establish the VPN interface</string>
+    <string name="vpn_permission_revoked">System revoked VPN permission or the service was interrupted</string>
+    <string name="vpn_worker_failed">Worker %1$s exited unexpectedly</string>
+    <string name="vpn_reload_failed">Rule hot reload failed; previous snapshot kept</string>
+    <string name="vpn_reload_failed_retained">Rule hot reload failed; revision r%1$d kept</string>
+    <string name="reload_retry_available">Reload failed · retry available</string>
+    <string name="vpn_stopped_no_rules">No enabled rules; service stopped</string>
+    <string name="upstream_config_invalid">Custom DNS is empty or invalid</string>
+    <string name="private_dns_incompatible">Private DNS strict mode is incompatible with custom plain DNS</string>
+    <string name="network_state_offline_waiting">Offline · waiting for network</string>
+    <string name="upstream_no_dns_available">Current network has no DNS servers</string>
+    <string name="network_state_ready">Ready</string>
+    <string name="app_scope_reselect_required">Selected-app scope is empty or all apps were uninstalled; choose apps again</string>
+    <string name="app_scope_all">All apps</string>
+    <string name="app_scope_selected_count">Only %1$d selected app(s)</string>
+    <string name="app_scope_excluded_count">All apps except %1$d</string>
+    <string name="app_scope_excluded_became_all">All apps (previous exclusions are no longer installed)</string>
+
+    <!-- Rule editor and list -->
+    <string name="kind_label">Match scope</string>
+    <string name="kind_exact">Exact domain</string>
+    <string name="kind_subdomains">Subdomains only (*.example.com)</string>
+    <string name="kind_suffix">Domain and subdomains (.example.com)</string>
+    <string name="kind_helper">Exact matches one name; subdomains excludes the apex; domain+subdomains includes the apex.</string>
+    <string name="addresses_hint">IP addresses</string>
+    <string name="addresses_helper">One IP per line. Multiple IPv4/IPv6 addresses are allowed.</string>
+    <string name="addresses_required">Enter at least one IP address</string>
+    <string name="ttl_hint">TTL seconds</string>
+    <string name="ttl_helper">0–86400 seconds; default 60</string>
+    <string name="ttl_invalid">TTL must be an integer between 0 and 86400</string>
+    <string name="missing_policy_label">Missing address family / other record types</string>
+    <string name="missing_policy_forward">Forward to upstream</string>
+    <string name="missing_policy_local_only">Answer locally only (empty NOERROR)</string>
+    <string name="missing_policy_helper">Local-only also keeps HTTPS/SVCB and other types for the matched name from leaving the device.</string>
+    <string name="domain_prefix_conflict">Domain prefix conflicts with the selected match scope</string>
+    <string name="rule_save_failed">Failed to save rule</string>
+    <string name="rule_not_found">Rule no longer exists</string>
+    <string name="rule_count_summary">Total %1$d · Enabled %2$d · Matching %3$d</string>
+    <string name="badge_subdomains">Subdomains</string>
+    <string name="badge_suffix">Includes apex</string>
+    <string name="rule_meta_local_only">local only</string>
+    <string name="rule_meta_ttl">TTL %1$ds</string>
+
+    <!-- Last rule and undo -->
+    <string name="last_rule_title">Disable last enabled rule?</string>
+    <string name="last_rule_message">This is the last enabled rule. The VPN will stop and local resolution will be unavailable until you enable a rule and start it again.</string>
+    <string name="last_rule_confirm">Disable and stop</string>
+    <string name="last_rule_delete_confirm">Delete and stop</string>
+    <string name="rule_restored_can_restart">Rule restored. You can start the VPN again.</string>
+    <string name="undo_restore_conflict_title">Cannot restore with the original ID</string>
+    <string name="undo_restore_conflict_message">A rule with the same name/scope or ID already exists. Keep the existing rule, merge the addresses, or cancel?</string>
+    <string name="undo_keep_existing">Keep existing</string>
+    <string name="undo_merge_addresses">Merge addresses</string>
+    <string name="undo_done">Restored %1$d rule(s)</string>
+    <string name="undo_batch_done">Restored %1$d rule(s)</string>
+    <string name="undo_restore_failed">Restore failed</string>
+
+    <!-- Batch operations -->
+    <string name="batch_mode">Batch selection</string>
+    <string name="batch_selected_count">Selected %1$d</string>
+    <string name="batch_enable">Enable</string>
+    <string name="batch_disable">Disable</string>
+    <string name="batch_delete">Delete</string>
+    <string name="batch_done">Done</string>
+    <string name="batch_delete_preview">Delete %1$d selected rule(s), %2$d of them enabled? This will update the snapshot once.</string>
+    <string name="batch_delete_confirm">Delete selected</string>
+    <string name="batch_updated">Selected rules updated</string>
+
+    <!-- Toolbar actions, testing and diagnostics -->
+    <string name="menu_test_rules">Test current rule snapshot</string>
+    <string name="menu_test_actual">Test actual resolution</string>
+    <string name="menu_diagnostics">Diagnostics</string>
+    <string name="menu_export_backup">Export backup (JSON)</string>
+    <string name="menu_import_backup">Import backup (JSON)</string>
+    <string name="menu_import_hosts">Import hosts text</string>
+    <string name="menu_import_clipboard">Import from clipboard</string>
+    <string name="menu_export_hosts">Export standard hosts</string>
+    <string name="menu_subscriptions">Subscriptions</string>
+    <string name="menu_batch">Batch manage</string>
+    <string name="test_rule_title">Test current rule snapshot</string>
+    <string name="test_actual_title">Test actual system resolution</string>
+    <string name="test_query_hint">Domain name</string>
+    <string name="test_type_hint">Record type (A, AAAA, HTTPS, SVCB)</string>
+    <string name="test_run">Run</string>
+    <string name="test_close">Close</string>
+    <string name="test_loading">Testing…</string>
+    <string name="test_invalid_type">Use A, AAAA, HTTPS or SVCB</string>
+    <string name="test_invalid_domain">Invalid domain</string>
+    <string name="test_snapshot_result">Snapshot r%1$d · decision=%2$s · rule=%3$d · TTL=%4$ds%5$s</string>
+    <string name="test_actual_note">Uses the system resolver (may be cached or use private DNS). It does not modify rules.</string>
+    <string name="test_actual_result">System resolver result: %1$s</string>
+    <string name="test_actual_failed">System resolution failed: %1$s</string>
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="diagnostics_enabled">Enable in-process diagnostic buffer</string>
+    <string name="diagnostics_enabled_summary">Keeps at most 200 entries; automatically turns off after 10 minutes; never logs domains or IPs.</string>
+    <string name="diagnostics_clear">Clear buffer</string>
+    <string name="diagnostics_export">Preview redacted export</string>
+    <string name="diagnostics_copy">Copy</string>
+    <string name="diagnostics_empty">No diagnostic entries.</string>
+    <string name="diagnostics_status">Service and network state</string>
+    <string name="diagnostics_metrics">Aggregate counters</string>
+    <string name="diagnostics_entries">Diagnostic entries</string>
+    <string name="diagnostics_note">Not all apps use the VPN DNS path (private DNS, built-in DoH/DoT, excluded apps or existing connections may bypass it).</string>
+    <string name="diagnostics_copied">Redacted diagnostics copied</string>
+    <string name="diagnostics_share">Share</string>
+
+    <!-- Backup, hosts text and preview -->
+    <string name="backup_export_success">Backup written and verified: %1$d rule(s)</string>
+    <string name="backup_export_failed">Backup export failed</string>
+    <string name="backup_format_invalid">Unsupported or invalid backup file</string>
+    <string name="backup_import_failed">Backup import failed</string>
+    <string name="backup_preview_stale">Rules changed after preview; preview again before applying</string>
+    <string name="backup_import_preview_title">Restore preview</string>
+    <string name="backup_import_preview">Add: %1$d
+Merge: %2$d
+Conflict: %3$d
+Invalid: %4$d
+Remove (replace mode): %5$d</string>
+    <string name="backup_merge_import">Merge import</string>
+    <string name="backup_replace_import">Replace all</string>
+    <string name="backup_replace_confirm_title">Replace existing rules?</string>
+    <string name="backup_replace_confirm_message">This overwrites conflicting rules and removes %1$d rule(s) not present in the backup. Remote subscription-owned rules are not removed.</string>
+    <string name="backup_replace_confirm">Replace</string>
+    <string name="backup_import_success">Import applied: +%1$d, ~%2$d, -%3$d</string>
+    <string name="backup_read_failed">Unable to verify written file</string>
+    <string name="hosts_import_preview_title">Hosts text preview</string>
+    <string name="hosts_import_errors">%1$d line error(s):
+%2$s</string>
+    <string name="hosts_import_confirm">Import valid records</string>
+    <string name="hosts_import_empty">No valid hosts records found</string>
+    <string name="hosts_export_warnings_title">Standard hosts export warning</string>
+    <string name="hosts_export_warnings_message">%1$d record(s) will be exported.
+Lost or untranslatable rules: %2$d
+%3$s
+Use JSON backup to preserve every field.</string>
+    <string name="hosts_export_continue">Continue</string>
+    <string name="hosts_export_success">Hosts text written: %1$d record(s)</string>
+    <string name="hosts_export_failed">Hosts export failed</string>
+    <string name="clipboard_empty">Clipboard has no text</string>
+
+    <!-- Settings, app scope and subscriptions -->
+    <string name="settings_category_network">DNS and status</string>
+    <string name="settings_category_apps">Application scope</string>
+    <string name="settings_category_diagnostics">Diagnostics and privacy</string>
+    <string name="pref_dns_mode_title">Upstream DNS mode</string>
+    <string name="pref_dns_mode_summary">Follow current network or specify custom DNS servers</string>
+    <string name="dns_mode_follow">Follow current network</string>
+    <string name="dns_mode_custom">Specify DNS servers</string>
+    <string name="pref_custom_dns_v4_title">Custom IPv4 DNS</string>
+    <string name="pref_custom_dns_v4_summary">Numeric IPv4 only; leave empty to disable this family</string>
+    <string name="pref_custom_dns_v6_title">Custom IPv6 DNS</string>
+    <string name="pref_custom_dns_v6_summary">Numeric IPv6 only; leave empty to disable this family</string>
+    <string name="dns_custom_error">Invalid DNS server address for this address family</string>
+    <string name="dns_custom_empty">Set at least one valid IPv4 or IPv6 DNS server for custom mode</string>
+    <string name="app_scope_title">Application scope</string>
+    <string name="app_scope_summary">Control which apps enter the VPN</string>
+    <string name="app_scope_activity_title">Application scope</string>
+    <string name="app_scope_mode_all">All apps</string>
+    <string name="app_scope_mode_selected">Only selected apps</string>
+    <string name="app_scope_mode_excluded">All apps except selected</string>
+    <string name="app_scope_note">Changes rebuild the VPN interface. If the selected-only list is empty or all listed apps are uninstalled, the VPN will refuse to start.</string>
+    <string name="app_scope_save">Save scope</string>
+    <string name="app_scope_selected_empty">Selected-only mode needs at least one app</string>
+    <string name="app_scope_excluded_empty_title">Excluded list becomes empty</string>
+    <string name="app_scope_excluded_empty_message">All apps will enter the VPN. Continue?</string>
+    <string name="app_scope_excluded_empty_confirm">Continue</string>
+    <string name="app_scope_rebuild_title">VPN will be rebuilt</string>
+    <string name="app_scope_rebuild_message">The VPN will rebuild to apply the new application scope.</string>
+    <string name="app_scope_loading">Loading installed apps…</string>
+    <string name="diagnostics_pref_title">Open diagnostics</string>
+    <string name="diagnostics_pref_summary">Inspect network, upstream and aggregate counters</string>
+    <string name="diagnostics_enabled_title">Enable diagnostic buffer</string>
+    <string name="pref_subscription_periodic_title">Periodic subscription updates</string>
+    <string name="pref_subscription_periodic_summary">Refresh enabled subscriptions about every 12 hours with network constraint</string>
+    <string name="pref_network_status_title">Current network status</string>
+    <string name="pref_network_status_summary">Underlying network, DNS, recent failure and retry state</string>
+    <string name="subscriptions_title">Subscriptions</string>
+    <string name="subscription_add">Add subscription</string>
+    <string name="subscription_name">Name</string>
+    <string name="subscription_url">HTTPS URL</string>
+    <string name="subscription_save">Save</string>
+    <string name="subscription_refresh">Refresh</string>
+    <string name="subscription_rollback">Rollback</string>
+    <string name="subscription_delete">Delete</string>
+    <string name="subscription_delete_confirm">Delete this subscription and its imported rules? Manual rules are kept.</string>
+    <string name="subscription_none">No subscriptions yet. Only HTTPS URLs with hosts text or JSON are accepted.</string>
+    <string name="subscription_last_success">Last success: %1$s</string>
+    <string name="subscription_last_error">Last error: %1$s</string>
+    <string name="subscription_previous_available">Previous version available for rollback</string>
+    <string name="subscription_no_previous">No previous version</string>
+    <string name="subscription_refresh_all">Refresh all</string>
+    <string name="subscription_invalid_url">URL must be HTTPS without credentials</string>
+    <string name="subscription_added">Subscription added</string>
+    <string name="subscription_add_failed">Failed to add subscription</string>
+    <string name="subscription_updated">Subscription updated: %1$s</string>
+    <string name="subscription_failed">Subscription refresh failed: %1$s</string>
+    <string name="subscription_rollback_done">Rolled back: %1$s</string>
+
+    <string name="notification_permission_denied">Notification permission was not granted; VPN state is shown in the app and quick settings instead.</string>
 </resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="dns_mode_entries">
+        <item>@string/dns_mode_follow</item>
+        <item>@string/dns_mode_custom</item>
+    </string-array>
+    <string-array name="dns_mode_values">
+        <item>FOLLOW_NETWORK</item>
+        <item>CUSTOM</item>
+    </string-array>
+</resources>

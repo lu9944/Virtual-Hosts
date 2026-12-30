@@ -23,31 +23,38 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 
+import com.github.xfalcon.vhosts.network.SubscriptionManager;
+import com.github.xfalcon.vhosts.util.AppExecutors;
 import com.github.xfalcon.vhosts.vservice.VhostsService;
-//use adb for test
-//am broadcast -a android.intent.action.BOOT_COMPLETED -p com.github.xfalcon.vhosts
+
 public class BootReceiver extends BroadcastReceiver {
 
     public static final String RECONNECT_ON_REBOOT = "RECONNECT_ON_REBOOT";
 
-    public static void setEnabled(Context context, boolean enabled){
-        SharedPreferences settings =  androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+    public static void setEnabled(Context context, boolean enabled) {
+        SharedPreferences settings = androidx.preference.PreferenceManager
+                .getDefaultSharedPreferences(context);
         SharedPreferences.Editor editor = settings.edit();
         editor.putBoolean(RECONNECT_ON_REBOOT, enabled);
         editor.apply();
     }
 
-    public static boolean getEnabled(Context context){
-        SharedPreferences settings =  androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+    public static boolean getEnabled(Context context) {
+        SharedPreferences settings = androidx.preference.PreferenceManager
+                .getDefaultSharedPreferences(context);
         return settings.getBoolean(RECONNECT_ON_REBOOT, false);
     }
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
-                && getEnabled(context) && !VhostsService.isRunning()) {
-            VhostsService.startVService(context);
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+            return;
+        }
+        final Context app = context.getApplicationContext();
+        AppExecutors.io().execute(() -> SubscriptionManager.updateSchedule(app));
+        if (getEnabled(app) && !VhostsService.isRunning()) {
+            // Silent mode: unprivileged or zero-rule startup exits quietly.
+            VhostsService.startVService(app, true);
         }
     }
-
 }

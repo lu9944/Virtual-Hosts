@@ -3,149 +3,168 @@ package com.github.xfalcon.vhosts.data;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
-import android.database.DatabaseUtils;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteException;
 import android.database.sqlite.SQLiteOpenHelper;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * SQLite storage for host resolution rules.
+ * SQLite storage for rules, addresses, profiles, subscriptions and the
+ * configuration revision. Version 1 uses the legacy single-table schema and is
+ * migrated transactionally to version 2.
  */
 public final class HostsDatabase extends SQLiteOpenHelper {
-    private static final String DB_NAME = "virtual_hosts.db";
-    private static final int DB_VERSION = 1;
-
-    private static final String TABLE_RULES = "host_rules";
-    private static final String COL_ID = "_id";
-    private static final String COL_DOMAIN = "domain";
-    private static final String COL_IP = "ip";
-    private static final String COL_ENABLED = "enabled";
-    private static final String COL_CREATED_AT = "created_at";
-    private static final String COL_UPDATED_AT = "updated_at";
-
-    private static final String CREATE_TABLE = "CREATE TABLE " + TABLE_RULES + " ("
-            + COL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, "
-            + COL_DOMAIN + " TEXT NOT NULL UNIQUE COLLATE NOCASE, "
-            + COL_IP + " TEXT NOT NULL, "
-            + COL_ENABLED + " INTEGER NOT NULL DEFAULT 1, "
-            + COL_CREATED_AT + " INTEGER NOT NULL, "
-            + COL_UPDATED_AT + " INTEGER NOT NULL)";
-
     private static volatile HostsDatabase instance;
 
     public static HostsDatabase getInstance(Context context) {
         if (instance == null) {
             synchronized (HostsDatabase.class) {
                 if (instance == null) {
-                    instance = new HostsDatabase(context.getApplicationContext());
+                    instance = new HostsDatabase(context.getApplicationContext(),
+                            HostsSchema.DB_NAME, HostsSchema.DB_VERSION);
                 }
             }
         }
         return instance;
     }
 
-    private HostsDatabase(Context context) {
-        super(context, DB_NAME, null, DB_VERSION);
+    HostsDatabase(Context context, String name, int version) {
+        super(context, name, null, version);
+    }
+
+    /** Visible for instrumentation tests only. */
+    static HostsDatabase createForTests(Context context, String name) {
+        return new HostsDatabase(context.getApplicationContext(), name, HostsSchema.DB_VERSION);
+    }
+
+    @Override
+    public void onConfigure(SQLiteDatabase db) {
+        super.onConfigure(db);
+        db.setForeignKeyConstraintsEnabled(true);
     }
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        db.execSQL(CREATE_TABLE);
+        if (tableExists(db, HostsSchema.LEGACY_TABLE_RULES)) {
+            // Defensive path for a legacy file whose user_version was stale.
+            migrateV1ToV2(db);
+            return;
+        }
+        for (String statement : HostsSchema.CREATE_STATEMENTS) {
+            db.execSQL(statement);
+        }
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        // Bump DB_VERSION and add migrations here when the schema changes.
-    }
-
-    public synchronized List<HostRule> getAllHosts() {
-        return queryHosts(null, null);
-    }
-
-    public synchronized List<HostRule> getEnabledHosts() {
-        return queryHosts(COL_ENABLED + " = 1", null);
-    }
-
-    public synchronized int getEnabledCount() {
-        SQLiteDatabase db = getReadableDatabase();
-        long count = DatabaseUtils.longForQuery(
-                db,
-                "SELECT COUNT(*) FROM " + TABLE_RULES + " WHERE " + COL_ENABLED + " = 1",
-                null
-        );
-        return (int) count;
-    }
-
-    public synchronized HostRule findByDomain(String domain) {
-        SQLiteDatabase db = getReadableDatabase();
-        try (Cursor cursor = db.query(
-                TABLE_RULES, null, COL_DOMAIN + " = ?", new String[]{domain},
-                null, null, null, "1")) {
-            if (cursor.moveToFirst()) {
-                return readRule(cursor);
-            }
+        if (oldVersion < 2) {
+            migrateV1ToV2(db);
         }
-        return null;
     }
 
-    public synchronized long insertHost(HostRule rule) {
-        SQLiteDatabase db = getWritableDatabase();
-        long now = System.currentTimeMillis();
-        ContentValues values = new ContentValues();
-        values.put(COL_DOMAIN, rule.getDomain());
-        values.put(COL_IP, rule.getIp());
-        values.put(COL_ENABLED, rule.isEnabled() ? 1 : 0);
-        values.put(COL_CREATED_AT, now);
-        values.put(COL_UPDATED_AT, now);
-        return db.insertOrThrow(TABLE_RULES, null, values);
-    }
-
-    public synchronized int updateHost(HostRule rule) {
-        SQLiteDatabase db = getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COL_DOMAIN, rule.getDomain());
-        values.put(COL_IP, rule.getIp());
-        values.put(COL_ENABLED, rule.isEnabled() ? 1 : 0);
-        values.put(COL_UPDATED_AT, System.currentTimeMillis());
-        return db.update(TABLE_RULES, values, COL_ID + " = ?",
-                new String[]{String.valueOf(rule.getId())});
-    }
-
-    public synchronized int setEnabled(long id, boolean enabled) {
-        SQLiteDatabase db = getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COL_ENABLED, enabled ? 1 : 0);
-        return db.update(TABLE_RULES, values, COL_ID + " = ?",
-                new String[]{String.valueOf(id)});
-    }
-
-    public synchronized int deleteHost(long id) {
-        SQLiteDatabase db = getWritableDatabase();
-        return db.delete(TABLE_RULES, COL_ID + " = ?", new String[]{String.valueOf(id)});
-    }
-
-    private List<HostRule> queryHosts(String selection, String[] selectionArgs) {
-        List<HostRule> rules = new ArrayList<>();
-        SQLiteDatabase db = getReadableDatabase();
-        try (Cursor cursor = db.query(
-                TABLE_RULES, null, selection, selectionArgs,
-                null, null, COL_ID + " DESC")) {
+    private void migrateV1ToV2(SQLiteDatabase db) {
+        if (!tableExists(db, HostsSchema.LEGACY_TABLE_RULES)) {
+            throw new SQLiteException("Migration failed: missing host_rules table");
+        }
+        List<MigrationPlanner.LegacyRow> rows = new ArrayList<>();
+        int enabledCount = 0;
+        try (Cursor cursor = db.rawQuery("SELECT _id, domain, ip, enabled, created_at, updated_at "
+                + "FROM host_rules ORDER BY _id ASC", null)) {
             while (cursor.moveToNext()) {
-                rules.add(readRule(cursor));
+                boolean enabled = cursor.getInt(3) != 0;
+                if (enabled) {
+                    enabledCount++;
+                }
+                rows.add(new MigrationPlanner.LegacyRow(
+                        cursor.getLong(0),
+                        cursor.getString(1),
+                        cursor.getString(2),
+                        enabled,
+                        cursor.getLong(4),
+                        cursor.getLong(5)));
             }
         }
-        return rules;
+        List<HostRule> migrated;
+        try {
+            migrated = MigrationPlanner.plan(rows);
+        } catch (MigrationPlanner.MigrationException e) {
+            throw new SQLiteException("Migration failed: " + e.getMessage());
+        }
+
+        for (String statement : HostsSchema.CREATE_STATEMENTS) {
+            db.execSQL(statement);
+        }
+        for (HostRule rule : migrated) {
+            ContentValues values = new ContentValues();
+            values.put("id", rule.getId());
+            values.put("profile_id", rule.getProfileId());
+            values.put("name_ascii", rule.getDomain());
+            values.put("kind", rule.getKind().name());
+            values.put("enabled", rule.isEnabled() ? 1 : 0);
+            values.put("ttl_sec", rule.getTtlSec());
+            values.put("missing_policy", rule.getMissingPolicy().name());
+            values.put("created_at", rule.getCreatedAt());
+            values.put("updated_at", rule.getUpdatedAt());
+            values.put("source", "MANUAL");
+            long rowId = db.insertOrThrow("rules", null, values);
+            if (rowId != rule.getId()) {
+                throw new SQLiteException("Migration failed: inserted id mismatch for "
+                        + rule.getId());
+            }
+            for (RuleAddress address : rule.getAddresses()) {
+                ContentValues addressValues = new ContentValues();
+                addressValues.put("rule_id", rule.getId());
+                addressValues.put("rrtype", address.getRrtype());
+                addressValues.put("address", address.getAddress());
+                addressValues.put("sort_order", address.getSortOrder());
+                db.insertOrThrow("rule_addresses", null, addressValues);
+            }
+        }
+
+        // Verification before switching (still inside the framework transaction).
+        int ruleCount = queryInt(db, "SELECT COUNT(*) FROM rules");
+        int dbEnabledCount = queryInt(db, "SELECT COUNT(*) FROM rules WHERE enabled = 1");
+        int addressCount = queryInt(db, "SELECT COUNT(*) FROM rule_addresses");
+        if (ruleCount != rows.size() || dbEnabledCount != enabledCount
+                || addressCount != rows.size()) {
+            throw new SQLiteException("Migration verification failed: counts mismatch");
+        }
+        Set<Long> expectedIds = new HashSet<>();
+        for (HostRule rule : migrated) {
+            expectedIds.add(rule.getId());
+        }
+        Set<Long> actualIds = new HashSet<>();
+        try (Cursor cursor = db.rawQuery("SELECT id FROM rules", null)) {
+            while (cursor.moveToNext()) {
+                actualIds.add(cursor.getLong(0));
+            }
+        }
+        if (!expectedIds.equals(actualIds)) {
+            throw new SQLiteException("Migration verification failed: ID set mismatch");
+        }
+        try (Cursor cursor = db.rawQuery("PRAGMA foreign_key_check", null)) {
+            if (cursor.moveToFirst()) {
+                throw new SQLiteException("Migration verification failed: foreign key check");
+            }
+        }
+        db.execSQL("UPDATE config_state SET revision = 1 WHERE singleton = 1");
+        db.execSQL("DROP TABLE host_rules");
     }
 
-    private HostRule readRule(Cursor cursor) {
-        long id = cursor.getLong(cursor.getColumnIndexOrThrow(COL_ID));
-        String domain = cursor.getString(cursor.getColumnIndexOrThrow(COL_DOMAIN));
-        String ip = cursor.getString(cursor.getColumnIndexOrThrow(COL_IP));
-        boolean enabled = cursor.getInt(cursor.getColumnIndexOrThrow(COL_ENABLED)) != 0;
-        long createdAt = cursor.getLong(cursor.getColumnIndexOrThrow(COL_CREATED_AT));
-        long updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow(COL_UPDATED_AT));
-        return new HostRule(id, domain, ip, enabled, createdAt, updatedAt);
+    private static boolean tableExists(SQLiteDatabase db, String table) {
+        try (Cursor cursor = db.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", new String[]{table})) {
+            return cursor.moveToFirst();
+        }
+    }
+
+    private static int queryInt(SQLiteDatabase db, String sql) {
+        try (Cursor cursor = db.rawQuery(sql, null)) {
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
     }
 }

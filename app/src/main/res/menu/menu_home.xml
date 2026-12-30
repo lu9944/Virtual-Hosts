@@ -2,6 +2,46 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_test_rules"
+        android:title="@string/menu_test_rules"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_test_actual"
+        android:title="@string/menu_test_actual"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_diagnostics"
+        android:title="@string/menu_diagnostics"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_export_backup"
+        android:title="@string/menu_export_backup"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_import_backup"
+        android:title="@string/menu_import_backup"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_import_hosts"
+        android:title="@string/menu_import_hosts"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_import_clipboard"
+        android:title="@string/menu_import_clipboard"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_export_hosts"
+        android:title="@string/menu_export_hosts"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_subscriptions"
+        android:title="@string/menu_subscriptions"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_batch"
+        android:title="@string/menu_batch"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_settings"
         android:icon="@drawable/ic_settings"
         android:title="@string/action_settings"

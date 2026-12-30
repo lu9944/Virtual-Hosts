@@ -110,4 +110,213 @@
     <string name="boot_disabled">开机启动：已关闭</string>
     <string name="billing_unavailable">Google Play 结算服务不可用</string>
     <string name="widget_toggle_description">切换 Virtual Hosts VPN</string>
+
+    <!-- VPN 生命周期、状态与错误 -->
+    <string name="vpn_status_preparing">等待 VPN 授权</string>
+    <string name="vpn_status_starting">正在启动解析服务</string>
+    <string name="vpn_status_stopping">正在停止解析服务</string>
+    <string name="vpn_status_error">解析服务异常</string>
+    <string name="vpn_running_summary">已启用 %1$d 条 · 已应用 r%2$d · 已保存 r%3$d</string>
+    <string name="vpn_stopped_saved">已保存 r%1$d · 下次启动生效</string>
+    <string name="vpn_detail_stopped">本地规则已保存，开启 VPN 后生效。</string>
+    <string name="vpn_detail_error_tap">点击重试</string>
+    <string name="vpn_establish_failed">建立 VPN 接口失败</string>
+    <string name="vpn_permission_revoked">系统撤回了 VPN 授权或服务被中断</string>
+    <string name="vpn_worker_failed">工作线程 %1$s 异常退出</string>
+    <string name="vpn_reload_failed">规则热更新失败，已保留上一版本</string>
+    <string name="vpn_reload_failed_retained">规则热更新失败，已保留版本 r%1$d</string>
+    <string name="reload_retry_available">热更新失败 · 可重试</string>
+    <string name="vpn_stopped_no_rules">没有已启用的规则，服务已停止</string>
+    <string name="upstream_config_invalid">自定义 DNS 为空或无效</string>
+    <string name="private_dns_incompatible">私人 DNS 严格模式与自定义明文 DNS 不兼容</string>
+    <string name="network_state_offline_waiting">已离线 · 等待网络恢复</string>
+    <string name="upstream_no_dns_available">当前网络没有可用的 DNS 服务器</string>
+    <string name="network_state_ready">就绪</string>
+    <string name="app_scope_reselect_required">仅所选应用模式为空或所选应用均已卸载，请重新选择</string>
+    <string name="app_scope_all">全部应用</string>
+    <string name="app_scope_selected_count">仅所选 %1$d 个应用</string>
+    <string name="app_scope_excluded_count">排除 %1$d 个应用</string>
+    <string name="app_scope_excluded_became_all">全部应用（原有例外应用均已卸载）</string>
+
+    <!-- 规则编辑与列表 -->
+    <string name="kind_label">匹配范围</string>
+    <string name="kind_exact">精确域名</string>
+    <string name="kind_subdomains">仅子域名（*.example.com）</string>
+    <string name="kind_suffix">域名及子域名（.example.com）</string>
+    <string name="kind_helper">精确只匹配一个名称；仅子域名不包含根域；域名及子域名包含根域。</string>
+    <string name="addresses_hint">IP 地址</string>
+    <string name="addresses_helper">每行一个 IP，可填写多个 IPv4/IPv6 地址。</string>
+    <string name="addresses_required">请至少填写一个 IP 地址</string>
+    <string name="ttl_hint">TTL 秒数</string>
+    <string name="ttl_helper">0–86400 秒，默认 60</string>
+    <string name="ttl_invalid">TTL 必须是 0 到 86400 之间的整数</string>
+    <string name="missing_policy_label">缺失地址族或其他记录类型</string>
+    <string name="missing_policy_forward">交给上游转发</string>
+    <string name="missing_policy_local_only">仅本地回答（空 NOERROR）</string>
+    <string name="missing_policy_helper">仅本地回答还会阻止该名称的 HTTPS、SVCB 等其他类型离开设备。</string>
+    <string name="domain_prefix_conflict">域名前缀与所选匹配范围不一致</string>
+    <string name="rule_save_failed">保存规则失败</string>
+    <string name="rule_not_found">规则已不存在</string>
+    <string name="rule_count_summary">共 %1$d 条 · 启用 %2$d 条 · 匹配 %3$d 条</string>
+    <string name="badge_subdomains">仅子域</string>
+    <string name="badge_suffix">含根域</string>
+    <string name="rule_meta_local_only">仅本地</string>
+    <string name="rule_meta_ttl">TTL %1$d 秒</string>
+
+    <!-- 最后一条规则与撤销 -->
+    <string name="last_rule_title">禁用最后一条启用规则？</string>
+    <string name="last_rule_message">这是最后一条已启用规则。VPN 将停止，重新启用并启动前本地解析不可用。</string>
+    <string name="last_rule_confirm">禁用并停止</string>
+    <string name="last_rule_delete_confirm">删除并停止</string>
+    <string name="rule_restored_can_restart">已恢复规则，可重新启动 VPN。</string>
+    <string name="undo_restore_conflict_title">无法按原 ID 恢复</string>
+    <string name="undo_restore_conflict_message">同名同范围或原 ID 的规则已存在。保留现有规则、合并地址，还是取消？</string>
+    <string name="undo_keep_existing">保留现有</string>
+    <string name="undo_merge_addresses">合并地址</string>
+    <string name="undo_done">已恢复 %1$d 条规则</string>
+    <string name="undo_batch_done">已恢复 %1$d 条规则</string>
+    <string name="undo_restore_failed">恢复失败</string>
+
+    <!-- 批量操作 -->
+    <string name="batch_mode">批量选择</string>
+    <string name="batch_selected_count">已选 %1$d 条</string>
+    <string name="batch_enable">启用</string>
+    <string name="batch_disable">停用</string>
+    <string name="batch_delete">删除</string>
+    <string name="batch_done">完成</string>
+    <string name="batch_delete_preview">将删除选中的 %1$d 条规则，其中 %2$d 条已启用。仅重建一次快照。</string>
+    <string name="batch_delete_confirm">删除所选</string>
+    <string name="batch_updated">已更新所选规则</string>
+
+    <!-- 工具栏、测试与诊断 -->
+    <string name="menu_test_rules">测试当前规则快照</string>
+    <string name="menu_test_actual">测试实际解析</string>
+    <string name="menu_diagnostics">诊断</string>
+    <string name="menu_export_backup">导出备份（JSON）</string>
+    <string name="menu_import_backup">导入备份（JSON）</string>
+    <string name="menu_import_hosts">导入 Hosts 文本</string>
+    <string name="menu_import_clipboard">从剪贴板导入</string>
+    <string name="menu_export_hosts">导出标准 Hosts</string>
+    <string name="menu_subscriptions">订阅管理</string>
+    <string name="menu_batch">批量管理</string>
+    <string name="test_rule_title">测试当前规则快照</string>
+    <string name="test_actual_title">测试实际系统解析</string>
+    <string name="test_query_hint">域名</string>
+    <string name="test_type_hint">记录类型（A、AAAA、HTTPS、SVCB）</string>
+    <string name="test_run">试算</string>
+    <string name="test_close">关闭</string>
+    <string name="test_loading">测试中…</string>
+    <string name="test_invalid_type">请填写 A、AAAA、HTTPS 或 SVCB</string>
+    <string name="test_invalid_domain">域名无效</string>
+    <string name="test_snapshot_result">快照 r%1$d · 决策=%2$s · 规则=%3$d · TTL=%4$d 秒%5$s</string>
+    <string name="test_actual_note">使用系统解析器（可能受缓存或私人 DNS 影响），不会修改规则。</string>
+    <string name="test_actual_result">系统解析结果：%1$s</string>
+    <string name="test_actual_failed">系统解析失败：%1$s</string>
+    <string name="diagnostics_title">诊断</string>
+    <string name="diagnostics_enabled">启用进程内诊断缓冲</string>
+    <string name="diagnostics_enabled_summary">最多保留 200 条，10 分钟后自动关闭；不记录域名或 IP。</string>
+    <string name="diagnostics_clear">清空缓冲</string>
+    <string name="diagnostics_export">预览脱敏导出</string>
+    <string name="diagnostics_copy">复制</string>
+    <string name="diagnostics_empty">暂无诊断记录。</string>
+    <string name="diagnostics_status">服务与网络状态</string>
+    <string name="diagnostics_metrics">聚合计数</string>
+    <string name="diagnostics_entries">诊断记录</string>
+    <string name="diagnostics_note">并非所有应用都会经过 VPN DNS（私人 DNS、内置 DoH/DoT、排除应用或已有连接可能绕过）。</string>
+    <string name="diagnostics_copied">已复制脱敏诊断信息</string>
+    <string name="diagnostics_share">分享</string>
+
+    <!-- 备份、Hosts 文本与预览 -->
+    <string name="backup_export_success">备份已写入并校验：%1$d 条规则</string>
+    <string name="backup_export_failed">备份导出失败</string>
+    <string name="backup_format_invalid">备份文件无效或版本不受支持</string>
+    <string name="backup_import_failed">备份导入失败</string>
+    <string name="backup_preview_stale">预览后规则已变化，请重新预览后再应用</string>
+    <string name="backup_import_preview_title">恢复预览</string>
+    <string name="backup_import_preview">新增：%1$d
+合并：%2$d
+冲突：%3$d
+无效：%4$d
+移除（替换模式）：%5$d</string>
+    <string name="backup_merge_import">合并导入</string>
+    <string name="backup_replace_import">替换全部</string>
+    <string name="backup_replace_confirm_title">替换现有规则？</string>
+    <string name="backup_replace_confirm_message">将覆盖冲突规则，并移除备份中不存在的 %1$d 条规则。订阅来源规则不会被移除。</string>
+    <string name="backup_replace_confirm">替换</string>
+    <string name="backup_import_success">导入完成：+%1$d，~%2$d，-%3$d</string>
+    <string name="backup_read_failed">无法回读校验写入的文件</string>
+    <string name="hosts_import_preview_title">Hosts 文本预览</string>
+    <string name="hosts_import_errors">%1$d 行有错误：
+%2$s</string>
+    <string name="hosts_import_confirm">导入有效记录</string>
+    <string name="hosts_import_empty">没有可导入的有效 Hosts 记录</string>
+    <string name="hosts_export_warnings_title">标准 Hosts 导出提示</string>
+    <string name="hosts_export_warnings_message">将导出 %1$d 条记录。
+无法表达或会丢失的规则：%2$d 条
+%3$s
+需要保留全部字段请使用 JSON 备份。</string>
+    <string name="hosts_export_continue">继续导出</string>
+    <string name="hosts_export_success">Hosts 文本已写入：%1$d 条记录</string>
+    <string name="hosts_export_failed">Hosts 导出失败</string>
+    <string name="clipboard_empty">剪贴板没有文本</string>
+
+    <!-- 设置、应用范围与订阅 -->
+    <string name="settings_category_network">DNS 与状态</string>
+    <string name="settings_category_apps">应用范围</string>
+    <string name="settings_category_diagnostics">诊断与隐私</string>
+    <string name="pref_dns_mode_title">上游 DNS 模式</string>
+    <string name="pref_dns_mode_summary">跟随当前网络或指定自定义 DNS 服务器</string>
+    <string name="dns_mode_follow">跟随当前网络</string>
+    <string name="dns_mode_custom">指定 DNS 服务器</string>
+    <string name="pref_custom_dns_v4_title">自定义 IPv4 DNS</string>
+    <string name="pref_custom_dns_v4_summary">仅填写纯 IPv4；留空表示不使用该地址族</string>
+    <string name="pref_custom_dns_v6_title">自定义 IPv6 DNS</string>
+    <string name="pref_custom_dns_v6_summary">仅填写纯 IPv6；留空表示不使用该地址族</string>
+    <string name="dns_custom_error">该地址族对应的 DNS 地址无效</string>
+    <string name="dns_custom_empty">自定义模式至少需要一个有效的 IPv4 或 IPv6 DNS 服务器</string>
+    <string name="app_scope_title">应用范围</string>
+    <string name="app_scope_summary">控制哪些应用进入 VPN</string>
+    <string name="app_scope_activity_title">应用范围</string>
+    <string name="app_scope_mode_all">全部应用</string>
+    <string name="app_scope_mode_selected">仅所选应用</string>
+    <string name="app_scope_mode_excluded">排除所选应用</string>
+    <string name="app_scope_note">修改范围会重建 VPN 接口。仅所选应用名单为空或全部卸载时将拒绝启动；排除名单变空会扩大到全部应用。</string>
+    <string name="app_scope_save">保存范围</string>
+    <string name="app_scope_selected_empty">仅所选应用模式至少需要选择一个应用</string>
+    <string name="app_scope_excluded_empty_title">排除名单将变空</string>
+    <string name="app_scope_excluded_empty_message">所有应用都将进入 VPN，是否继续？</string>
+    <string name="app_scope_excluded_empty_confirm">继续</string>
+    <string name="app_scope_rebuild_title">将重建 VPN</string>
+    <string name="app_scope_rebuild_message">修改应用范围将重建 VPN 以应用新范围。</string>
+    <string name="app_scope_loading">正在加载已安装应用…</string>
+    <string name="diagnostics_pref_title">打开诊断页</string>
+    <string name="diagnostics_pref_summary">查看网络、上游和聚合计数</string>
+    <string name="diagnostics_enabled_title">启用诊断缓冲</string>
+    <string name="pref_subscription_periodic_title">订阅定期更新</string>
+    <string name="pref_subscription_periodic_summary">约每 12 小时在联网条件下刷新已启用订阅</string>
+    <string name="pref_network_status_title">当前网络状态</string>
+    <string name="pref_network_status_summary">底层网络、DNS、最近失败原因与重试状态</string>
+    <string name="subscriptions_title">订阅管理</string>
+    <string name="subscription_add">添加订阅</string>
+    <string name="subscription_name">名称</string>
+    <string name="subscription_url">HTTPS 地址</string>
+    <string name="subscription_save">保存</string>
+    <string name="subscription_refresh">刷新</string>
+    <string name="subscription_rollback">回退</string>
+    <string name="subscription_delete">删除</string>
+    <string name="subscription_delete_confirm">删除此订阅及其导入的规则？手动规则会保留。</string>
+    <string name="subscription_none">暂无订阅。仅接受无凭据的 HTTPS Hosts 文本或 JSON 备份地址。</string>
+    <string name="subscription_last_success">最近成功：%1$s</string>
+    <string name="subscription_last_error">最近错误：%1$s</string>
+    <string name="subscription_previous_available">存在可回退的上一版本</string>
+    <string name="subscription_no_previous">没有上一版本</string>
+    <string name="subscription_refresh_all">全部刷新</string>
+    <string name="subscription_invalid_url">地址必须为无凭据的 HTTPS URL</string>
+    <string name="subscription_added">已添加订阅</string>
+    <string name="subscription_add_failed">添加订阅失败</string>
+    <string name="subscription_updated">订阅已更新：%1$s</string>
+    <string name="subscription_failed">订阅刷新失败：%1$s</string>
+    <string name="subscription_rollback_done">已回退：%1$s</string>
+
+    <string name="notification_permission_denied">未授予通知权限；VPN 状态仍可在应用内和快捷设置中查看。</string>
 </resources>

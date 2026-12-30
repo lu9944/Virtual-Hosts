@@ -8,6 +8,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+        <package android:name="com.android.vending"/>
+        <package android:name="com.google.android.apps.docs"/>
+        <package android:name="com.google.android.apps.photos"/>
+        <package android:name="com.google.android.gm"/>
+        <package android:name="com.google.android.apps.translate"/>
+    </queries>
+
     <supports-screens
             android:anyDensity="true"
             android:largeScreens="true"
@@ -35,6 +47,30 @@
             </intent-filter>
         </activity>
 
+        <activity
+                android:name=".VpnControlActivity"
+                android:exported="false"
+                android:excludeFromRecents="true"
+                android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <activity
+                android:name=".AppScopeActivity"
+                android:exported="false"
+                android:label="@string/app_scope_activity_title"
+                android:parentActivityName=".SettingsActivity" />
+
+        <activity
+                android:name=".DiagnosticsActivity"
+                android:exported="false"
+                android:label="@string/diagnostics_title"
+                android:parentActivityName=".VhostsActivity" />
+
+        <activity
+                android:name=".SubscriptionActivity"
+                android:exported="false"
+                android:label="@string/subscriptions_title"
+                android:parentActivityName=".VhostsActivity" />
+
         <receiver
                 android:name=".BootReceiver"
                 android:enabled="true"
@@ -57,6 +93,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="This app provides local hosts resolution by intercepting DNS traffic through a local VPN service, which is a core functionality that must run in the background." />
         </service>
+
+        <service
+                android:name=".network.SubscriptionJobService"
+                android:enabled="true"
+                android:exported="false"
+                android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
                 android:name=".QuickStartTileService"

@@ -16,6 +16,7 @@
 
 package com.github.xfalcon.vhosts.vservice;
 
+import com.github.xfalcon.vhosts.core.RuntimeMetrics;
 import com.github.xfalcon.vhosts.util.LogUtils;
 
 import java.io.IOException;
@@ -25,77 +26,82 @@ import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.util.Iterator;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class UDPInput implements Runnable
-{
+public class UDPInput implements Runnable {
     private static final String TAG = UDPInput.class.getSimpleName();
 
-    private Selector selector;
-    private ReentrantLock udpSelectorLock;
-    private ConcurrentLinkedQueue<ByteBuffer> outputQueue;
+    private final Selector selector;
+    private final ReentrantLock udpSelectorLock;
+    private final BlockingQueue<ByteBuffer> outputQueue;
+    private final RuntimeMetrics metrics;
 
-    public UDPInput(ConcurrentLinkedQueue<ByteBuffer> outputQueue, Selector selector, ReentrantLock udpSelectorLock)
-    {
+    public UDPInput(BlockingQueue<ByteBuffer> outputQueue, Selector selector,
+                    ReentrantLock udpSelectorLock, RuntimeMetrics metrics) {
         this.outputQueue = outputQueue;
         this.selector = selector;
-        this.udpSelectorLock=udpSelectorLock;
+        this.udpSelectorLock = udpSelectorLock;
+        this.metrics = metrics;
     }
 
     @Override
-    public void run()
-    {
-        try
-        {
+    public void run() {
+        try {
             LogUtils.i(TAG, "Started");
-            while (!Thread.interrupted())
-            {
+            while (!Thread.interrupted()) {
                 udpSelectorLock.lock();
                 udpSelectorLock.unlock();
-                int readyChannels = selector.select();
+                int readyChannels;
+                try {
+                    readyChannels = selector.select();
+                } catch (IOException e) {
+                    LogUtils.w(TAG, "selector error");
+                    metrics.increment("udp_selector_errors");
+                    break;
+                }
                 if (readyChannels == 0) {
-                    Thread.sleep(11);
                     continue;
                 }
                 Set<SelectionKey> keys = selector.selectedKeys();
                 Iterator<SelectionKey> keyIterator = keys.iterator();
-
-                while (keyIterator.hasNext() && !Thread.interrupted())
-                {
+                while (keyIterator.hasNext() && !Thread.interrupted()) {
                     SelectionKey key = keyIterator.next();
-                    if (key.isValid() && key.isReadable())
-                    {
-                        keyIterator.remove();
-
-                        ByteBuffer receiveBuffer = ByteBufferPool.acquire();
-                        // Leave space for the header
-
-
-                        DatagramChannel inputChannel = (DatagramChannel) key.channel();
-                        Packet referencePacket = (Packet) key.attachment();
-                        receiveBuffer.position(referencePacket.IP_TRAN_SIZE);
-                        int readBytes=0;
-                        try {
-                            readBytes = inputChannel.read(receiveBuffer);
-                        }catch (Exception e){
-                            LogUtils.e(TAG, "Network read error", e);
-                        }
+                    keyIterator.remove();
+                    if (!key.isValid() || !key.isReadable()) {
+                        continue;
+                    }
+                    ByteBuffer receiveBuffer = ByteBufferPool.acquire();
+                    DatagramChannel inputChannel = (DatagramChannel) key.channel();
+                    Packet referencePacket = (Packet) key.attachment();
+                    receiveBuffer.position(referencePacket.IP_TRAN_SIZE);
+                    int readBytes;
+                    try {
+                        readBytes = inputChannel.read(receiveBuffer);
+                    } catch (Exception e) {
+                        metrics.increment("udp_read_errors");
+                        ByteBufferPool.release(receiveBuffer);
+                        continue;
+                    }
+                    if (readBytes <= 0) {
+                        ByteBufferPool.release(receiveBuffer);
+                        continue;
+                    }
+                    try {
                         referencePacket.updateUDPBuffer(receiveBuffer, readBytes);
-                        receiveBuffer.position(referencePacket.IP_TRAN_SIZE+ readBytes);
-                        outputQueue.offer(receiveBuffer);
-
+                        receiveBuffer.position(referencePacket.IP_TRAN_SIZE + readBytes);
+                        if (!QueueUtils.offer(outputQueue, receiveBuffer, metrics,
+                                "network_to_device_queue", 50)) {
+                            ByteBufferPool.release(receiveBuffer);
+                        }
+                    } catch (RuntimeException e) {
+                        metrics.increment("udp_encode_errors");
+                        ByteBufferPool.release(receiveBuffer);
                     }
                 }
             }
-        }
-        catch (InterruptedException e)
-        {
-            LogUtils.i(TAG, "Stopping");
-        }
-        catch (IOException e)
-        {
-            LogUtils.w(TAG, e.toString(), e);
+        } finally {
+            LogUtils.i(TAG, "Stopped");
         }
     }
 }
